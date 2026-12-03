@@ -5,6 +5,7 @@
 const LANES = [0.4, 0.52, 0.64, 0.76];
 
 export function mountField(canvas) {
+  loadFighters();
   const ctx = canvas.getContext("2d");
   const effects = [];
   const impacts = [];
@@ -1085,240 +1086,56 @@ function drawCaptions(ctx, w) {
   ctx.textAlign = "left";
 }
 
-const SPRITE_W = 120;
-const SPRITE_H = 156;
-let fighterSheets = null;
+const FIGHTER_URL = (file) => new URL(`../assets/fighters/${file}`, import.meta.url).href;
+let fighterImages = null;
 
-function paintSheet(draw) {
-  const canvas = document.createElement("canvas");
-  const ratio = 2;
-  canvas.width = SPRITE_W * ratio;
-  canvas.height = SPRITE_H * ratio;
-  const pen = canvas.getContext("2d");
-  pen.scale(ratio, ratio);
-  pen.translate(46, SPRITE_H - 10);
-  draw(pen);
-  return canvas;
-}
-
-function fighterSheetsNow() {
-  if (fighterSheets) return fighterSheets;
-  fighterSheets = {
-    taoist: {
-      walk: [0, 1, 2, 3].map((frame) => paintSheet((pen) => paintTaoist(pen, frame, "walk"))),
-      strike: paintSheet((pen) => paintTaoist(pen, 1, "strike")),
-      fall: paintSheet((pen) => paintTaoist(pen, 0, "fall")),
-    },
-    zombie: {
-      hop: [0, 1].map((frame) => paintSheet((pen) => paintZombie(pen, frame, false))),
-      fall: paintSheet((pen) => paintZombie(pen, 0, true)),
-    },
+function loadFighters() {
+  if (fighterImages) return;
+  const files = {
+    taoist: { idle: "daoshi-idle.png", charge: "daoshi-charge.png", strike: "daoshi-strike.png" },
+    zombie: { ground: "jiangshi-ground.png", hop: "jiangshi-hop.png" },
   };
-  return fighterSheets;
-}
-
-function limb(pen, x1, y1, x2, y2, radius, color) {
-  pen.strokeStyle = color;
-  pen.lineWidth = radius * 2;
-  pen.lineCap = "round";
-  pen.lineJoin = "round";
-  pen.beginPath();
-  pen.moveTo(x1, y1);
-  pen.lineTo(x2, y2);
-  pen.stroke();
-}
-
-function shoe(pen, x, y) {
-  pen.fillStyle = "#f4f1ea";
-  pen.fillRect(x - 3, y - 7, 8, 5);
-  pen.fillStyle = "#161616";
-  pen.beginPath();
-  pen.ellipse(x + 2, y - 2, 7, 3.2, 0, 0, Math.PI * 2);
-  pen.fill();
-}
-
-function paintTaoist(pen, frame, pose) {
-  const swing = [10, 2, -8, 2][frame];
-  const lift = pose === "fall" ? 0 : frame % 2 === 0 ? -4 : 0;
-  const skin = "#e7b89a";
-  limb(pen, 2, -52, 8 + swing, -28 + lift, 4.2, "#c9844a");
-  limb(pen, 8 + swing, -28 + lift, 12 + swing, -2, 3.6, "#c9844a");
-  shoe(pen, 10 + swing, 0);
-  limb(pen, -4, -52, -10 - swing, -26, 4.2, "#b8743e");
-  limb(pen, -10 - swing, -26, -14 - swing, -2, 3.6, "#b8743e");
-  shoe(pen, -14 - swing, 0);
-  pen.fillStyle = "#d7a23a";
-  pen.beginPath();
-  pen.moveTo(-16, -86);
-  pen.lineTo(16, -86);
-  pen.quadraticCurveTo(22, -40, 20, -8);
-  pen.lineTo(-20, -8);
-  pen.quadraticCurveTo(-22, -40, -16, -86);
-  pen.closePath();
-  pen.fill();
-  pen.fillStyle = "#f3d48a";
-  pen.beginPath();
-  pen.moveTo(-6, -84);
-  pen.lineTo(8, -84);
-  pen.lineTo(4, -10);
-  pen.lineTo(-4, -10);
-  pen.closePath();
-  pen.fill();
-  pen.fillStyle = "#f7f4ee";
-  pen.beginPath();
-  pen.moveTo(-7, -86);
-  pen.lineTo(7, -86);
-  pen.lineTo(0, -70);
-  pen.closePath();
-  pen.fill();
-  pen.fillStyle = "#e7b84a";
-  pen.beginPath();
-  pen.ellipse(-18, -74, 8, 5, -0.5, 0, Math.PI * 2);
-  pen.ellipse(18, -72, 8, 5, 0.4, 0, Math.PI * 2);
-  pen.fill();
-  const thrust = pose === "strike";
-  limb(pen, 12, -78, thrust ? 28 : 18, thrust ? -70 : -64 + swing * 0.3, 3.4, skin);
-  const hx = thrust ? 30 : 20;
-  const hy = thrust ? -68 : -60 + swing * 0.3;
-  pen.fillStyle = "#6b3a22";
-  pen.save();
-  pen.translate(hx, hy);
-  pen.rotate(thrust ? -0.15 : -0.9);
-  pen.fillRect(0, -3, thrust ? 36 : 28, 6);
-  pen.fillStyle = "#f0d090";
-  pen.fillRect(-2, -5, 6, 10);
-  pen.fillStyle = "#c44738";
-  pen.beginPath();
-  pen.arc(thrust ? 34 : 26, 0, 3, 0, Math.PI * 2);
-  pen.fill();
-  pen.restore();
-  limb(pen, -12, -76, -20, -62, 3.2, skin);
-  pen.fillStyle = "#fff4c2";
-  pen.fillRect(-26, -70, 8, 12);
-  pen.fillStyle = "#c44738";
-  pen.fillRect(-23.5, -67, 3, 7);
-  if (thrust) {
-    pen.globalAlpha = 0.35;
-    pen.fillStyle = "#fff6c8";
-    pen.beginPath();
-    pen.arc(hx + 16, hy, 12, 0, Math.PI * 2);
-    pen.fill();
-    pen.globalAlpha = 1;
+  fighterImages = { taoist: {}, zombie: {}, ready: false };
+  const jobs = [];
+  for (const side of Object.keys(files)) {
+    for (const key of Object.keys(files[side])) {
+      const img = new Image();
+      fighterImages[side][key] = img;
+      jobs.push(new Promise((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = FIGHTER_URL(files[side][key]);
+      }));
+    }
   }
-  pen.fillStyle = skin;
-  pen.beginPath();
-  pen.ellipse(0, -98, 12, 13, 0, 0, Math.PI * 2);
-  pen.fill();
-  pen.fillStyle = "#5a3a28";
-  pen.beginPath();
-  pen.ellipse(0, -90, 5, 2.2, 0, 0, Math.PI);
-  pen.fill();
-  pen.fillStyle = "#2a2118";
-  pen.fillRect(-3, -96, 2, 2);
-  pen.fillRect(2, -96, 2, 2);
-  pen.fillStyle = "#141414";
-  pen.fillRect(-13, -124, 26, 18);
-  pen.fillStyle = "#f4f4f4";
-  for (let stripe = 0; stripe < 4; stripe += 1) pen.fillRect(-9 + stripe * 5.2, -122, 1.7, 14);
-  pen.fillStyle = "#141414";
-  pen.fillRect(-15, -108, 30, 5);
-}
-
-function paintZombie(pen, frame, fallen) {
-  const air = frame === 1 && !fallen;
-  const lift = air ? -12 : 0;
-  const skin = "#d5ddd4";
-  pen.save();
-  pen.translate(0, lift);
-  limb(pen, -3, -50, -2, -24, 4.4, skin);
-  limb(pen, -2, -24, air ? 2 : -1, -2, 3.8, skin);
-  limb(pen, 4, -50, 3, -24, 4.4, skin);
-  limb(pen, 3, -24, air ? 6 : 2, -2, 3.8, skin);
-  pen.fillStyle = "#141414";
-  pen.beginPath();
-  pen.ellipse(-2, -1, 7, 3.2, 0, 0, Math.PI * 2);
-  pen.ellipse(4, -1, 7, 3.2, 0, 0, Math.PI * 2);
-  pen.fill();
-  pen.fillStyle = "#1a1a1a";
-  pen.beginPath();
-  pen.moveTo(-18, -88);
-  pen.lineTo(18, -88);
-  pen.quadraticCurveTo(24, -46, 18, -8);
-  pen.lineTo(-18, -8);
-  pen.quadraticCurveTo(-24, -46, -18, -88);
-  pen.closePath();
-  pen.fill();
-  pen.fillStyle = "#c9a15a";
-  pen.fillRect(-16, -14, 32, 3);
-  pen.fillStyle = "#3a6a48";
-  pen.fillRect(-7, -62, 14, 16);
-  pen.strokeStyle = "#f0d090";
-  pen.lineWidth = 1.2;
-  pen.strokeRect(-7, -62, 14, 16);
-  pen.fillStyle = "#8a5a32";
-  for (let bead = 0; bead < 9; bead += 1) {
-    pen.beginPath();
-    pen.arc(-4, -78 + bead * 6, 2.5, 0, Math.PI * 2);
-    pen.arc(4, -76 + bead * 6, 2.5, 0, Math.PI * 2);
-    pen.fill();
-  }
-  limb(pen, -8, -80, 24, -78, 3.6, skin);
-  limb(pen, 8, -74, 28, -72, 3.6, skin);
-  pen.fillStyle = skin;
-  pen.beginPath();
-  pen.arc(26, -78, 3.4, 0, Math.PI * 2);
-  pen.arc(30, -72, 3.4, 0, Math.PI * 2);
-  pen.fill();
-  pen.fillStyle = skin;
-  pen.beginPath();
-  pen.ellipse(0, -100, 12, 13, 0, 0, Math.PI * 2);
-  pen.fill();
-  pen.fillStyle = "#111";
-  pen.beginPath();
-  pen.ellipse(0, -112, 16, 5, 0, 0, Math.PI * 2);
-  pen.ellipse(0, -120, 10, 8, 0, 0, Math.PI * 2);
-  pen.fill();
-  pen.fillStyle = "#c44738";
-  pen.beginPath();
-  pen.arc(0, -128, 3.6, 0, Math.PI * 2);
-  pen.fill();
-  pen.fillStyle = "#f6e27a";
-  pen.fillRect(-6, -112, 12, 28);
-  pen.strokeStyle = "#c44738";
-  pen.lineWidth = 1.3;
-  pen.beginPath();
-  pen.moveTo(-2, -108);
-  pen.lineTo(1, -100);
-  pen.moveTo(-1, -96);
-  pen.lineTo(2, -88);
-  pen.moveTo(0, -108);
-  pen.quadraticCurveTo(3, -96, -1, -86);
-  pen.stroke();
-  pen.restore();
+  Promise.all(jobs).then(() => {
+    fighterImages.ready = true;
+  });
 }
 
 function drawPerson(ctx, x, footY, options) {
-  const sheets = fighterSheetsNow();
+  const images = fighterImages;
+  if (!images?.ready) return;
   const buy = options.side === "buy";
   const pose = options.pose || "idle";
   const phase = Math.abs(options.phase || 0);
   const hop = options.hop || 0;
-  const pack = buy ? sheets.taoist : sheets.zombie;
-  let sheet = pack.fall;
+  const pack = buy ? images.taoist : images.zombie;
+  let img = buy ? pack.strike : pack.ground;
   if (pose !== "fall") {
-    sheet = buy
-      ? pose === "aim" || pose === "cheer"
-        ? pack.strike
-        : pack.walk[Math.floor(phase * 1.3) % 4]
-      : pack.hop[hop > 5 ? 1 : Math.floor(phase) % 2];
+    if (buy) {
+      img = pose === "aim" || pose === "cheer" ? pack.strike : Math.floor(phase * 1.15) % 2 === 0 ? pack.idle : pack.charge;
+    } else {
+      img = hop > 4 ? pack.hop : pack.ground;
+    }
   }
-  const height = 62 * options.scale;
-  const width = height * (SPRITE_W / SPRITE_H);
+  if (!img?.naturalWidth) return;
+  const height = 86 * options.scale;
+  const width = height * (img.naturalWidth / img.naturalHeight);
   ctx.save();
-  ctx.translate(x, footY - (buy ? 0 : hop));
-  if (!buy) ctx.scale(-1, 1);
-  if (pose === "fall") ctx.rotate(1.05);
-  ctx.drawImage(sheet, -width * 0.46, -height, width, height);
+  ctx.translate(x, footY);
+  if (pose === "fall") ctx.rotate(buy ? 1.15 : -1.15);
+  ctx.drawImage(img, -width * 0.5, -height, width, height);
   ctx.restore();
 }
 
