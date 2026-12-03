@@ -1,5 +1,6 @@
-// Original fantasy battlefield for this page. Timber camps, banners, and
-// helmeted soldiers are drawn in canvas. No game sprites or official names.
+// Original battlefield for this page. Crested hoplites, capes, round shields,
+// and crystal camp spires are drawn in canvas. The silhouette takes a cue from
+// mythic infantry and faceted camp towers. No game sprites, names, or likenesses.
 
 const LANES = [0.4, 0.52, 0.64, 0.76];
 
@@ -410,104 +411,85 @@ function drawPalisade(ctx, scene) {
   const { w, h, scale } = scene;
   for (const side of ["buy", "sell"]) {
     const buy = side === "buy";
-    const x0 = buy ? w * 0.02 : w * 0.86;
-    ctx.fillStyle = buy ? "#5c4632" : "#4a342c";
-    for (let i = 0; i < 9; i += 1) {
-      const x = x0 + i * 7 * scale;
-      const top = h * 0.58 - (i % 2) * 6 * scale;
-      ctx.fillRect(x, top, 4 * scale, h * 0.86 - top);
+    const x0 = buy ? w * 0.03 : w * 0.9;
+    ctx.strokeStyle = buy ? "#d7f5c4" : "#ffd0c0";
+    ctx.lineWidth = 1.6 * scale;
+    for (let i = 0; i < 6; i += 1) {
+      const x = x0 + (buy ? 1 : -1) * i * 8 * scale;
+      const foot = h * 0.78;
       ctx.beginPath();
-      ctx.moveTo(x - 1, top);
-      ctx.lineTo(x + 2 * scale, top - 8 * scale);
-      ctx.lineTo(x + 5 * scale, top);
+      ctx.moveTo(x, foot);
+      ctx.lineTo(x + (buy ? 6 : -6) * scale, foot - 28 * scale);
+      ctx.stroke();
+      ctx.fillStyle = "#f0d090";
+      ctx.beginPath();
+      ctx.moveTo(x + (buy ? 6 : -6) * scale, foot - 30 * scale);
+      ctx.lineTo(x + (buy ? 10 : -10) * scale, foot - 24 * scale);
+      ctx.lineTo(x + (buy ? 3 : -3) * scale, foot - 24 * scale);
       ctx.fill();
     }
   }
 }
 
 function drawSiege(ctx, scene) {
-  drawTower(ctx, scene, "buy");
-  drawTrebuchet(ctx, scene, "sell");
+  drawCrystalSpire(ctx, scene, "buy", 0.18, 0.5, 1);
+  drawCrystalSpire(ctx, scene, "sell", 0.82, 0.5, 1);
   drawBrazier(ctx, scene.w * 0.145, scene.h * 0.83, scene, "#ffb15a");
   drawBrazier(ctx, scene.w * 0.855, scene.h * 0.83, scene, "#ff7a42");
 }
 
-function drawTower(ctx, scene, side) {
+function drawCrystalSpire(ctx, scene, side, xFrac, yFrac, size) {
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
-  const x = buy ? w * 0.17 : w * 0.83;
-  const base = h * 0.46;
-  const s = scale;
+  const s = scale * size;
+  const x = w * xFrac;
+  const foot = h * yFrac;
+  const glow = buy ? "rgba(140, 255, 196, 0.85)" : "rgba(255, 150, 120, 0.9)";
+  const crystal = buy ? "#7dffc3" : "#ff8f78";
+  const deep = buy ? "#1c6b52" : "#8a342c";
+  const pulse = reduced ? 0.7 : 0.55 + Math.abs(Math.sin(now / 420 + xFrac)) * 0.45;
   ctx.save();
-  ctx.translate(x, base);
-  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.translate(x, foot);
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.beginPath();
-  ctx.ellipse(0, 8 * s, 28 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 6 * s, 26 * s, 6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = buy ? "#6a5038" : "#5c4036";
-  ctx.fillRect(-22 * s, -18 * s, 44 * s, 22 * s);
-  ctx.fillStyle = buy ? "#7d6244" : "#6e4c40";
-  ctx.fillRect(-16 * s, -58 * s, 32 * s, 42 * s);
-  ctx.fillStyle = buy ? "#8d704c" : "#7a5648";
-  ctx.fillRect(-12 * s, -92 * s, 24 * s, 36 * s);
-  ctx.fillStyle = "#3a2a1c";
-  for (let i = 0; i < 3; i += 1) {
-    ctx.fillRect(-18 * s + i * 14 * s, -100 * s, 8 * s, 10 * s);
-  }
-  ctx.strokeStyle = "#cbb892";
+  ctx.fillStyle = "#c9a15a";
+  ctx.beginPath();
+  ctx.moveTo(-18 * s, 4 * s);
+  ctx.lineTo(18 * s, 4 * s);
+  ctx.lineTo(12 * s, -6 * s);
+  ctx.lineTo(-12 * s, -6 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#f6e2b0";
   ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(-20 * s, -8 * s);
-  ctx.lineTo(-20 * s, -70 * s);
-  for (let i = 0; i < 5; i += 1) {
-    const y = -16 * s - i * 12 * s;
-    ctx.moveTo(-20 * s, y);
-    ctx.lineTo(-10 * s, y);
+  ctx.stroke();
+  function shard(ox, tip, half, rise) {
+    ctx.beginPath();
+    ctx.moveTo(ox, -6 * s);
+    ctx.lineTo(ox + half, -6 * s - rise * 0.45);
+    ctx.lineTo(ox, -6 * s - rise);
+    ctx.lineTo(ox - half, -6 * s - rise * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
-  ctx.stroke();
-  const wave = reduced ? 0 : Math.sin(now / 520) * 2 * s;
-  ctx.strokeStyle = "#e6d2a8";
+  ctx.fillStyle = deep;
+  ctx.strokeStyle = crystal;
+  shard(-16 * s, -34 * s, 7 * s, 28 * s);
+  shard(16 * s, -34 * s, 7 * s, 28 * s);
+  ctx.fillStyle = crystal;
+  shard(0, -8 * s, 11 * s, 78 * s);
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.moveTo(0, -92 * s);
-  ctx.lineTo(0, -118 * s);
-  ctx.stroke();
-  ctx.fillStyle = buy ? "#2f8f4e" : "#c44732";
-  ctx.beginPath();
-  ctx.moveTo(0, -118 * s + wave);
-  ctx.lineTo((buy ? 16 : -16) * s, -110 * s);
-  ctx.lineTo((buy ? 12 : -12) * s, -104 * s);
-  ctx.lineTo(0, -106 * s);
+  ctx.moveTo(0, -28 * s);
+  ctx.lineTo(4 * s, -48 * s);
+  ctx.lineTo(0, -70 * s);
+  ctx.lineTo(-4 * s, -48 * s);
+  ctx.closePath();
   ctx.fill();
-  ctx.restore();
-}
-
-function drawTrebuchet(ctx, scene) {
-  const { w, h, scale, now, reduced } = scene;
-  const x = w * 0.84;
-  const y = h * 0.44;
-  const s = scale;
-  const swing = reduced ? -0.6 : -0.45 + Math.sin(now / 700) * 0.08;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.strokeStyle = "#6a4034";
-  ctx.lineWidth = 3 * s;
-  ctx.beginPath();
-  ctx.moveTo(-16 * s, 0);
-  ctx.lineTo(0, -48 * s);
-  ctx.lineTo(16 * s, 0);
-  ctx.moveTo(-18 * s, 0);
-  ctx.lineTo(18 * s, 0);
-  ctx.stroke();
-  ctx.translate(0, -46 * s);
-  ctx.rotate(swing);
-  ctx.strokeStyle = "#e6d2a8";
-  ctx.lineWidth = 2.4 * s;
-  ctx.beginPath();
-  ctx.moveTo(-28 * s, 0);
-  ctx.lineTo(22 * s, 0);
-  ctx.stroke();
-  ctx.fillStyle = "#4a3028";
-  ctx.fillRect(-30 * s, -6 * s, 12 * s, 10 * s);
   ctx.restore();
 }
 
@@ -617,62 +599,24 @@ function drawFort(ctx, scene, side) {
   ctx.beginPath();
   ctx.ellipse(0, 8 * s, 48 * s, 8 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = buy ? "#314a30" : "#4e2c28";
-  roundRect(ctx, -46 * s, -16 * s, 92 * s, 26 * s, 4 * s);
-  ctx.fill();
-  ctx.fillStyle = buy ? "#6b5136" : "#684034";
-  ctx.fillRect(-26 * s, -78 * s, 14 * s, 66 * s);
-  ctx.fillRect(12 * s, -78 * s, 14 * s, 66 * s);
-  ctx.fillStyle = buy ? "#8a6840" : "#7a4a3c";
-  ctx.fillRect(-18 * s, -70 * s, 36 * s, 52 * s);
-  ctx.strokeStyle = "rgba(20, 12, 8, 0.45)";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(-18 * s, -48 * s);
-  ctx.lineTo(18 * s, -70 * s);
-  ctx.moveTo(18 * s, -48 * s);
-  ctx.lineTo(-18 * s, -70 * s);
-  ctx.stroke();
-  ctx.fillStyle = buy ? "#c4553a" : "#3d342c";
-  ctx.beginPath();
-  ctx.moveTo(-22 * s, -70 * s);
-  ctx.lineTo(0, -88 * s);
-  ctx.lineTo(22 * s, -70 * s);
-  ctx.fill();
-  ctx.fillStyle = buy ? "#d7e38a" : "#ffb088";
-  ctx.fillRect(-10 * s, -58 * s, 7 * s, 8 * s);
-  ctx.fillRect(4 * s, -58 * s, 7 * s, 8 * s);
-  ctx.fillStyle = "rgba(255, 210, 120, 0.35)";
-  ctx.fillRect(-10 * s, -50 * s, 7 * s, 10 * s);
-  ctx.fillStyle = "#1a120e";
-  ctx.fillRect(-6 * s, -22 * s, 12 * s, 18 * s);
+  ctx.restore();
+  drawCrystalSpire(ctx, scene, side, buy ? 0.08 : 0.92, 0.84, 0.72);
   const wave = reduced ? 0 : Math.sin(now / 480 + (buy ? 0 : 1)) * 3 * s;
-  const pole = buy ? -40 * s : 40 * s;
-  ctx.strokeStyle = "#e6d2a8";
-  ctx.lineWidth = 2.2;
+  ctx.save();
+  ctx.translate(x, foot);
+  const pole = buy ? -34 * s : 34 * s;
+  ctx.strokeStyle = "#f0d090";
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(pole, -12 * s);
-  ctx.lineTo(pole, -96 * s);
+  ctx.moveTo(pole, -8 * s);
+  ctx.lineTo(pole, -70 * s);
   ctx.stroke();
-  ctx.fillStyle = buy ? "#2f8f4e" : "#c44732";
+  ctx.fillStyle = buy ? "#7dffc3" : "#ff8f78";
   ctx.beginPath();
-  ctx.moveTo(pole, -96 * s + wave);
-  ctx.lineTo(pole + (buy ? 22 : -22) * s, -86 * s);
-  ctx.lineTo(pole + (buy ? 16 : -16) * s, -78 * s);
-  ctx.lineTo(pole, -80 * s);
+  ctx.moveTo(pole, -70 * s + wave);
+  ctx.lineTo(pole + (buy ? 18 : -18) * s, -60 * s);
+  ctx.lineTo(pole, -56 * s);
   ctx.fill();
-  ctx.strokeStyle = buy ? "#d7ef9a" : "#f0d2c4";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  if (buy) {
-    ctx.arc(pole + 8 * s, -86 * s, 4 * s, 0, Math.PI * 1.4);
-  } else {
-    ctx.moveTo(pole - 6 * s, -90 * s);
-    ctx.lineTo(pole - 6 * s, -78 * s);
-    ctx.moveTo(pole - 10 * s, -86 * s);
-    ctx.lineTo(pole - 2 * s, -86 * s);
-  }
-  ctx.stroke();
   ctx.restore();
   drawPerson(ctx, x + (buy ? 10 : -10) * s, foot - 8 * s, {
     side,
@@ -845,44 +789,73 @@ function drawDragons(ctx, scene, side) {
   if (!pack?.dragons?.length) return;
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
-  const x = buy ? w * 0.24 : w * 0.76;
-  const y = h * 0.22;
+  const x = buy ? w * 0.26 : w * 0.74;
+  const y = h * 0.2;
   const s = scale;
-  const flap = reduced ? 0 : Math.sin(now / 280) * 6 * s;
+  const face = buy ? 1 : -1;
+  const flap = reduced ? 0 : Math.sin(now / 260) * 8 * s;
+  const body = buy ? "#1f8f5a" : "#c44738";
+  const wing = buy ? "#b6f5a4" : "#ffb0a0";
   ctx.save();
   ctx.translate(x, y);
-  const face = buy ? 1 : -1;
-  ctx.fillStyle = buy ? "#2f8f56" : "#d4533c";
+  ctx.fillStyle = body;
   ctx.beginPath();
-  ctx.ellipse(-face * 10 * s, 8 * s, 16 * s, 7 * s, 0, 0, Math.PI * 2);
-  ctx.ellipse(face * 8 * s, 2 * s, 12 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.moveTo(-face * 28 * s, 10 * s);
+  ctx.quadraticCurveTo(-face * 8 * s, 16 * s, face * 6 * s, 4 * s);
+  ctx.quadraticCurveTo(face * 16 * s, -2 * s, face * 28 * s, -6 * s);
+  ctx.quadraticCurveTo(face * 10 * s, 2 * s, -face * 6 * s, 2 * s);
+  ctx.quadraticCurveTo(-face * 18 * s, 4 * s, -face * 28 * s, 10 * s);
   ctx.fill();
-  ctx.fillStyle = buy ? "#7dffc0" : "#ffb199";
+  ctx.strokeStyle = "#f0d090";
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-face * 18 * s, -16 * s + flap);
-  ctx.lineTo(-face * 4 * s, 4 * s);
+  ctx.moveTo(-face * 16 * s, 6 * s);
+  ctx.lineTo(-face * 10 * s, 2 * s);
+  ctx.moveTo(-face * 4 * s, 4 * s);
+  ctx.lineTo(face * 2 * s, 0);
+  ctx.moveTo(face * 10 * s, 0);
+  ctx.lineTo(face * 16 * s, -4 * s);
+  ctx.stroke();
+  ctx.fillStyle = wing;
+  ctx.beginPath();
+  ctx.moveTo(-face * 4 * s, 0);
+  ctx.lineTo(-face * 22 * s, -22 * s + flap);
+  ctx.lineTo(face * 4 * s, -4 * s);
+  ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(face * 6 * s, 0);
-  ctx.lineTo(face * 22 * s, -14 * s - flap);
-  ctx.lineTo(face * 10 * s, 6 * s);
+  ctx.moveTo(face * 8 * s, -2 * s);
+  ctx.lineTo(face * 6 * s, -24 * s - flap);
+  ctx.lineTo(face * 24 * s, -6 * s);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = buy ? "#e7ffc4" : "#ffe0d2";
+  ctx.strokeStyle = body;
+  ctx.stroke();
+  ctx.fillStyle = "#f6e2b0";
   ctx.beginPath();
-  ctx.ellipse(face * 22 * s, -2 * s, 8 * s, 5 * s, 0, 0, Math.PI * 2);
+  ctx.moveTo(face * 26 * s, -8 * s);
+  ctx.lineTo(face * 40 * s, -12 * s);
+  ctx.lineTo(face * 34 * s, -2 * s);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#1a120e";
-  ctx.fillRect(face * 24 * s, -4 * s, 2 * s, 2 * s);
-  ctx.fillStyle = buy ? "rgba(255, 214, 90, 0.85)" : "rgba(255, 120, 60, 0.9)";
+  ctx.fillStyle = buy ? "#7dffc3" : "#ff8f78";
   ctx.beginPath();
-  ctx.moveTo(face * 30 * s, -2 * s);
-  ctx.lineTo(face * 52 * s, -8 * s);
-  ctx.lineTo(face * 46 * s, 4 * s);
-  ctx.lineTo(face * 30 * s, 3 * s);
+  ctx.moveTo(face * 32 * s, -14 * s);
+  ctx.lineTo(face * 36 * s, -24 * s);
+  ctx.lineTo(face * 30 * s, -12 * s);
+  ctx.fill();
+  ctx.fillStyle = "#1a140c";
+  ctx.fillRect(face * 33 * s, -10 * s, 2 * s, 2 * s);
+  ctx.fillStyle = buy ? "rgba(255, 220, 120, 0.9)" : "rgba(255, 120, 60, 0.92)";
+  ctx.beginPath();
+  ctx.moveTo(face * 40 * s, -8 * s);
+  ctx.lineTo(face * 62 * s, -16 * s);
+  ctx.lineTo(face * 54 * s, -4 * s);
+  ctx.lineTo(face * 40 * s, -2 * s);
+  ctx.closePath();
   ctx.fill();
   ctx.restore();
-  paintLabel(ctx, "火龙", x, y - 28 * s);
+  paintLabel(ctx, "火龙", x, y - 30 * s);
 }
 
 function drawGiants(ctx, scene, side) {
@@ -892,42 +865,18 @@ function drawGiants(ctx, scene, side) {
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
   list.forEach((usd, index) => {
-    const foot = h * (0.48 + index * 0.14);
-    const x = buy ? w * 0.2 : w * 0.8;
-    const s = scale * 2.05;
-    const face = buy ? 1 : -1;
-    ctx.save();
-    ctx.translate(x, foot);
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 14 * scale, 4 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = buy ? "#146b45" : "#a33b32";
-    ctx.fillRect(-10 * s, -28 * s, 20 * s, 26 * s);
-    ctx.fillStyle = buy ? "#3dbe72" : "#ff6d55";
-    ctx.fillRect(-8 * s, -34 * s, 16 * s, 10 * s);
-    ctx.fillStyle = "#f3e0c4";
-    ctx.beginPath();
-    ctx.arc(0, -40 * s, 7 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = buy ? "#e7ffb0" : "#ffd0c0";
-    ctx.beginPath();
-    ctx.moveTo(-6 * s, -46 * s);
-    ctx.lineTo(0, -56 * s);
-    ctx.lineTo(6 * s, -46 * s);
-    ctx.fill();
-    ctx.strokeStyle = "#f6e2b0";
-    ctx.lineWidth = 3 * scale;
-    ctx.beginPath();
-    ctx.moveTo(face * 8 * s, -24 * s);
-    ctx.lineTo(face * 16 * s, -8 * s + (reduced ? 0 : Math.sin(now / 200 + index) * 3));
-    ctx.stroke();
-    ctx.fillStyle = "#6b5438";
-    ctx.beginPath();
-    ctx.arc(face * 16 * s, -6 * s, 4 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    paintLabel(ctx, "巨人", x, foot - 58 * s);
+    const foot = h * (0.52 + index * 0.12);
+    const x = buy ? w * 0.2 + index * 8 : w * 0.8 - index * 8;
+    drawPerson(ctx, x, foot, {
+      side,
+      kind: "shield",
+      scale: scale * 2.05,
+      phase: now / 240 + index,
+      pose: "aim",
+      crest: 1.45,
+      reduced,
+    });
+    paintLabel(ctx, "巨人", x, foot - 86 * scale);
     void usd;
   });
 }
@@ -939,39 +888,52 @@ function drawCannons(ctx, scene, side) {
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
   list.forEach((usd, index) => {
-    const x = buy ? w * 0.15 : w * 0.85;
-    const y = h * (0.62 + index * 0.16);
-    const s = scale;
+    const x = buy ? w * (0.14 + index * 0.04) : w * (0.86 - index * 0.04);
+    const y = h * (0.66 + index * 0.12);
+    const s = scale * 1.15;
     const face = buy ? 1 : -1;
     ctx.save();
     ctx.translate(x, y);
-    ctx.fillStyle = "#3a2a1c";
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
     ctx.beginPath();
-    ctx.arc(-8 * s, 4 * s, 5 * s, 0, Math.PI * 2);
-    ctx.arc(8 * s, 4 * s, 5 * s, 0, Math.PI * 2);
+    ctx.ellipse(0, 8 * s, 16 * s, 4 * s, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#e6d2a8";
+    ctx.strokeStyle = "#f0d090";
     ctx.lineWidth = 2;
+    ctx.fillStyle = "#6b5438";
     ctx.beginPath();
-    ctx.moveTo(-10 * s, 0);
-    ctx.lineTo(10 * s, 0);
-    ctx.stroke();
-    ctx.fillStyle = buy ? "#1f6b48" : "#a13a30";
-    ctx.save();
-    ctx.rotate(face * -0.35);
-    roundRect(ctx, 0, -4 * s, 22 * s, 7 * s, 2 * s);
+    ctx.arc(-10 * s, 4 * s, 6 * s, 0, Math.PI * 2);
+    ctx.arc(8 * s, 4 * s, 6 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#f4e2bc";
-    ctx.fillRect(18 * s, -3 * s, 5 * s, 5 * s);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-10 * s, 4 * s);
+    ctx.lineTo(-10 * s, -1 * s);
+    ctx.moveTo(8 * s, 4 * s);
+    ctx.lineTo(8 * s, -1 * s);
+    ctx.moveTo(-10 * s, 4 * s);
+    ctx.lineTo(-4 * s, 4 * s);
+    ctx.moveTo(8 * s, 4 * s);
+    ctx.lineTo(14 * s, 4 * s);
+    ctx.stroke();
+    ctx.save();
+    ctx.rotate(face * -0.42);
+    ctx.fillStyle = "#c9a15a";
+    roundRect(ctx, -2 * s, -5 * s, 28 * s, 8 * s, 3 * s);
+    ctx.fill();
+    ctx.strokeStyle = "#f6e2b0";
+    ctx.stroke();
+    ctx.fillStyle = buy ? "#7dffc3" : "#ff8f78";
+    ctx.globalAlpha = reduced ? 0.8 : 0.55 + Math.abs(Math.sin(now / 160 + index)) * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(22 * s, -1 * s);
+    ctx.lineTo(30 * s, -6 * s);
+    ctx.lineTo(24 * s, 3 * s);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
-    if (!reduced && Math.sin(now / 180 + index) > 0.65) {
-      ctx.fillStyle = "rgba(255, 210, 90, 0.85)";
-      ctx.beginPath();
-      ctx.arc(face * 22 * s, -8 * s, 4 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
-    paintLabel(ctx, "火炮", x, y - 22 * s);
+    paintLabel(ctx, "火炮", x, y - 26 * s);
     void usd;
   });
 }
@@ -1056,133 +1018,123 @@ function drawPerson(ctx, x, footY, options) {
   const s = options.scale;
   const buy = options.side === "buy";
   const face = buy ? 1 : -1;
-  const phase = options.reduced ? 0.4 : options.phase;
+  const phase = options.reduced ? 0.2 : options.phase || 0;
   const pose = options.pose || "idle";
+  const crest = options.crest || 1;
+  const cloth = buy ? "#178a52" : "#d24a38";
+  const clothLite = buy ? "#d8ffc4" : "#ffe0d4";
+  const bronze = "#f0d090";
+  const bronzeDeep = "#8d6230";
   ctx.save();
   ctx.translate(x, footY);
-  if (pose === "fall") ctx.rotate(face * 1.2);
-  else if (pose === "cheer" && !options.reduced) ctx.translate(0, -Math.abs(Math.sin(phase * 2)) * 5 * s);
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  if (pose === "fall") ctx.rotate(face * 1.15);
+  else if (pose === "cheer" && !options.reduced) ctx.translate(0, -Math.abs(Math.sin(phase * 2)) * 3 * s);
+  else ctx.rotate(face * 0.1);
+  ctx.fillStyle = "rgba(40, 24, 12, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(0, 2, 8 * s, 2.4 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(face * 2 * s, 2, 9 * s, 2.6 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = buy ? "rgba(36, 90, 58, 0.92)" : "rgba(110, 36, 30, 0.92)";
+  ctx.fillStyle = cloth;
   ctx.beginPath();
-  ctx.moveTo(-3 * s, -16 * s);
-  ctx.lineTo(-9 * s, -4 * s);
-  ctx.lineTo(2 * s, -8 * s);
+  ctx.moveTo(-face * 1 * s, -20 * s);
+  ctx.quadraticCurveTo(-face * 16 * s, -14 * s, -face * 13 * s, -1 * s);
+  ctx.lineTo(-face * 5 * s, -8 * s);
+  ctx.closePath();
   ctx.fill();
-
-  const step = pose === "fall" || options.reduced ? 0.25 : Math.sin(phase);
-  ctx.strokeStyle = buy ? "#10281e" : "#3a2018";
-  ctx.lineWidth = 2.4 * s;
+  const step = pose === "fall" || options.reduced ? 0.15 : Math.sin(phase) * 0.4;
+  ctx.strokeStyle = bronzeDeep;
+  ctx.lineWidth = 2.8 * s;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(-2.2 * s, -9 * s);
-  ctx.lineTo(-2.2 * s + step * 5 * s, 0);
-  ctx.moveTo(2.2 * s, -9 * s);
-  ctx.lineTo(2.2 * s - step * 5 * s, 0);
+  ctx.moveTo(-1.2 * s, -12 * s);
+  ctx.lineTo(-1.2 * s + face * (4 + step * 5) * s, 0);
+  ctx.moveTo(2.4 * s, -12 * s);
+  ctx.lineTo(2.4 * s - face * (5 + step * 3) * s, 0);
   ctx.stroke();
-
-  ctx.fillStyle = buy ? "#1c7a48" : "#c44738";
+  ctx.strokeStyle = bronze;
+  ctx.lineWidth = 1.15 * s;
   ctx.beginPath();
-  ctx.moveTo(-8 * s, -18 * s);
-  ctx.lineTo(8 * s, -18 * s);
-  ctx.lineTo(5 * s, -4 * s);
-  ctx.lineTo(-5 * s, -4 * s);
-  ctx.fill();
-  ctx.fillStyle = buy ? "#3dce78" : "#ff6a52";
-  roundRect(ctx, -6 * s, -22 * s, 12 * s, 14 * s, 3 * s);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.45)";
-  ctx.lineWidth = 1.2;
+  ctx.moveTo(-1.2 * s, -11 * s);
+  ctx.lineTo(-1.2 * s + face * (4 + step * 5) * s, -1.2 * s);
   ctx.stroke();
-
-  ctx.fillStyle = buy ? "#f2d48a" : "#f0b8a4";
+  ctx.fillStyle = bronze;
   ctx.beginPath();
-  ctx.arc(0, -31 * s, 6.6 * s, 0, Math.PI * 2);
+  ctx.moveTo(-7.2 * s, -23 * s);
+  ctx.lineTo(7.2 * s, -23 * s);
+  ctx.lineTo(4.6 * s, -12 * s);
+  ctx.lineTo(-4.6 * s, -12 * s);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = buy ? "#d7e7a4" : "#e7d2c4";
+  ctx.fillStyle = cloth;
+  ctx.fillRect(-2.4 * s, -21 * s, 4.8 * s, 7 * s);
+  ctx.fillStyle = bronzeDeep;
   ctx.beginPath();
-  ctx.moveTo(-3 * s, -36 * s);
-  ctx.lineTo(0, -42 * s);
-  ctx.lineTo(3 * s, -36 * s);
+  ctx.arc(-6 * s, -22 * s, 2.6 * s, 0, Math.PI * 2);
+  ctx.arc(6 * s, -22 * s, 2.6 * s, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = buy ? "#1c7a48" : "#c44738";
-  ctx.fillRect(-7 * s, -24 * s, 4 * s, 3 * s);
-  ctx.fillRect(3 * s, -24 * s, 4 * s, 3 * s);
-  ctx.fillStyle = "#e7c8a4";
-  ctx.beginPath();
-  ctx.arc(0, -27.5 * s, 5 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#1a120e";
-  if (pose === "fall") {
-    ctx.strokeStyle = "#1a120e";
+  if (pose !== "fall") {
+    const sx = face * 9 * s;
+    const sy = -16 * s;
+    ctx.fillStyle = bronzeDeep;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 8.4 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = cloth;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6.5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = bronze;
     ctx.lineWidth = 1.2 * s;
     ctx.beginPath();
-    ctx.moveTo(-3 * s, -30 * s);
-    ctx.lineTo(-1 * s, -28 * s);
-    ctx.moveTo(-1 * s, -30 * s);
-    ctx.lineTo(-3 * s, -28 * s);
-    ctx.moveTo(1.4 * s, -30 * s);
-    ctx.lineTo(3.4 * s, -28 * s);
-    ctx.moveTo(3.4 * s, -30 * s);
-    ctx.lineTo(1.4 * s, -28 * s);
+    ctx.moveTo(sx, sy - 4 * s);
+    ctx.lineTo(sx - face * 3.2 * s, sy + 3 * s);
+    ctx.lineTo(sx + face * 3.2 * s, sy + 3 * s);
+    ctx.closePath();
     ctx.stroke();
-  } else {
-    ctx.fillRect(-2.6 * s * face, -29.2 * s, 1.5 * s, 1.8 * s);
-    ctx.fillRect(1.1 * s * face, -29.2 * s, 1.5 * s, 1.8 * s);
-  }
-
-  ctx.strokeStyle = buy ? "#f0c89a" : "#f3d2c0";
-  ctx.lineWidth = 2 * s;
-  ctx.beginPath();
-  if (pose === "cheer") {
-    ctx.moveTo(-4 * s, -18 * s);
-    ctx.lineTo(-7 * s, -30 * s);
-    ctx.moveTo(4 * s, -18 * s);
-    ctx.lineTo(7 * s, -30 * s);
-  } else if (pose === "aim") {
-    ctx.moveTo(face * 4 * s, -18 * s);
-    ctx.lineTo(face * 12 * s, -16 * s);
-  } else {
-    const swing = options.reduced ? 0.2 : Math.sin(phase) * 0.45;
-    ctx.moveTo(-4 * s, -18 * s);
-    ctx.lineTo(-7 * s, -12 * s + swing * 4 * s);
-    ctx.moveTo(4 * s, -18 * s);
-    ctx.lineTo(7 * s, -12 * s - swing * 4 * s);
-  }
-  ctx.stroke();
-
-  if (pose !== "fall" && options.kind === "shield") {
-    ctx.fillStyle = buy ? "#7dbe62" : "#e07a62";
-    ctx.strokeStyle = "#1a120e";
+    const reach = pose === "aim" ? 24 : pose === "cheer" ? 0 : 16;
+    ctx.strokeStyle = "#f7f1e4";
+    ctx.lineWidth = 1.7 * s;
     ctx.beginPath();
-    ctx.moveTo(face * 8 * s, -22 * s);
-    ctx.lineTo(face * 14 * s, -16 * s);
-    ctx.lineTo(face * 8 * s, -8 * s);
+    if (pose === "cheer") {
+      ctx.moveTo(0, -18 * s);
+      ctx.lineTo(0, -40 * s);
+    } else {
+      ctx.moveTo(face * 3 * s, -15 * s);
+      ctx.lineTo(face * reach * s, -23 * s);
+    }
+    ctx.stroke();
+    ctx.fillStyle = bronze;
+    ctx.beginPath();
+    if (pose === "cheer") {
+      ctx.moveTo(0, -43 * s);
+      ctx.lineTo(3 * s, -36 * s);
+      ctx.lineTo(-3 * s, -36 * s);
+    } else {
+      ctx.moveTo(face * (reach + 4) * s, -24 * s);
+      ctx.lineTo(face * (reach - 1) * s, -21 * s);
+      ctx.lineTo(face * (reach - 1) * s, -26 * s);
+    }
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
   }
-  if (pose !== "fall" && options.kind !== "shield") {
-    ctx.strokeStyle = "#2a2118";
-    ctx.lineWidth = 2.2 * s;
-    ctx.beginPath();
-    ctx.moveTo(face * 2 * s, -16 * s);
-    ctx.lineTo(face * (pose === "aim" ? 18 : 12) * s, -18 * s);
-    ctx.stroke();
-    if (options.kind === "archer") {
-      ctx.strokeStyle = buy ? "#d7ec9a" : "#ffd0b8";
-      ctx.lineWidth = 1.5 * s;
-      ctx.beginPath();
-      const bx = face * 12 * s;
-      ctx.arc(bx, -16 * s, 5.5 * s, face === 1 ? -1.2 : Math.PI - 1.2, face === 1 ? 1.2 : Math.PI + 1.2);
-      ctx.stroke();
-    }
-  }
+  ctx.fillStyle = bronze;
+  ctx.beginPath();
+  ctx.arc(0, -29 * s, 6.4 * s, Math.PI * 1.02, Math.PI * 1.98);
+  ctx.lineTo(5.2 * s, -24 * s);
+  ctx.lineTo(-5.2 * s, -24 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-5.6 * s, -27 * s, 2.1 * s, 5.2 * s);
+  ctx.fillRect(3.5 * s, -27 * s, 2.1 * s, 5.2 * s);
+  ctx.fillStyle = "#1a140c";
+  ctx.fillRect(-3.1 * s, -28.4 * s, 6.2 * s, 1.35 * s);
+  const wave = options.reduced ? 0 : Math.sin(phase * 2) * 1.6 * s;
+  ctx.fillStyle = clothLite;
+  ctx.beginPath();
+  ctx.moveTo(-1.2 * s, -34 * s);
+  ctx.quadraticCurveTo(face * 3 * s, (-40 - 6 * crest) * s, wave, (-44 - 8 * crest) * s);
+  ctx.quadraticCurveTo(-face * 4 * s, -40 * s, 1.2 * s, -34 * s);
+  ctx.fill();
   ctx.restore();
 }
 
