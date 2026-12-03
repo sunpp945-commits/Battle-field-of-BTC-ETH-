@@ -497,7 +497,7 @@ export function legendLines(rules = RULES) {
   return [
     {
       title: "两边各是谁",
-      text: "左侧绿色多军是主动买入，右侧红色空军是主动卖出。人数是近 60 秒这一侧的主动成交，成交越多人越多。城墙只是营地，厚度不再代表成交或挂单。",
+      text: "左侧绿色多军是道士，右侧红色空军是僵尸。人数是近 60 秒这一侧的主动成交，成交越多人越多。后方城楼只是营地，不再代表成交或挂单。",
     },
     {
       title: "量能",
@@ -529,7 +529,7 @@ export function legendLines(rules = RULES) {
     },
     {
       title: "巨人、火炮、火龙",
-      text: `可见盘口里的单档挂单。满 ${formatCompactUsd(UNIT_RULES.giantUsd)} 是巨人，满 ${formatCompactUsd(UNIT_RULES.cannonUsd)} 是火炮，满 ${formatCompactUsd(UNIT_RULES.dragonUsd)} 是火龙。一档只算最高的那一种，每侧最多 ${UNIT_RULES.maxGiants} 巨人、${UNIT_RULES.maxCannons} 门火炮、${UNIT_RULES.maxDragons} 条火龙。买盘在多军，卖盘在空军。股票或 ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。不是币安官方图。`,
+      text: `可见盘口里的单档挂单。满 ${formatCompactUsd(UNIT_RULES.giantUsd)} 是巨人，满 ${formatCompactUsd(UNIT_RULES.cannonUsd)} 是火炮，满 ${formatCompactUsd(UNIT_RULES.dragonUsd)} 是火龙。道士这边画成符阵巨人、法器火炮、符火龙，僵尸这边画成巨型僵尸、棺材炮、尸火鬼龙。门槛不变。一档只算最高的那一种，每侧最多 ${UNIT_RULES.maxGiants} 巨人、${UNIT_RULES.maxCannons} 门火炮、${UNIT_RULES.maxDragons} 条火龙。买盘在多军，卖盘在空军。股票或 ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。不是币安官方图。`,
     },
     {
       title: "不算进胜负的",

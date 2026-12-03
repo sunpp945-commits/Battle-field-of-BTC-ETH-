@@ -38,7 +38,7 @@ import {
 } from "./math.js";
 import { createFeed, fetchMarketList, fetchSnapshot } from "./binance.js";
 import { fetchVix } from "./vix.js";
-import { mountField } from "./field.js?v=9";
+import { mountField } from "./field.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 
@@ -555,7 +555,7 @@ function paintBook(bids, asks) {
 function paintUnitLegend() {
   const gates = unitThresholds(equityMode ? scaledFireRules(quoteVolume, true).scale : 1);
   const equity = equityMode ? "股票/ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。" : "加密货币用固定门槛。";
-  els.unitLegend.textContent = `兵力是近 60 秒主动成交，人越多这一侧成交越多。城墙只是营地，不再随成交或挂单变厚。巨人 ≥ ${formatCompactUsd(gates.giantUsd)}，火炮 ≥ ${formatCompactUsd(gates.cannonUsd)}，火龙 ≥ ${formatCompactUsd(gates.dragonUsd)}，按单档挂单，买盘在多军、卖盘在空军。${equity}不是币安官方图。`;
+  els.unitLegend.textContent = `多军是道士，空军是僵尸。兵力是近 60 秒主动成交，人越多这一侧成交越多。城楼只是营地。巨人 ≥ ${formatCompactUsd(gates.giantUsd)}，火炮 ≥ ${formatCompactUsd(gates.cannonUsd)}，火龙 ≥ ${formatCompactUsd(gates.dragonUsd)}。道士画成符阵、法器、符火龙，僵尸画成巨僵、棺材炮、尸火鬼龙。${equity}不是币安官方图。`;
 }
 
 function showVictory(side) {
