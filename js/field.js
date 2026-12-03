@@ -1,6 +1,5 @@
-// Original battlefield. Taoists and hopping dead are painted once into
-// offscreen sprites, then stamped into the melee. No portraits, game sprites,
-// or official names.
+// Original battlefield. Approved pose frames are loaded once and stamped
+// into the melee. No portraits, game sprites, or official names.
 
 const LANES = [0.4, 0.52, 0.64, 0.76];
 
@@ -742,23 +741,48 @@ function drawWalls(ctx, scene) {
   }
 }
 
-function fightMotion(now, index, reduced) {
-  if (reduced) return { surge: 0.42 + (index % 5) * 0.08, strike: index % 3 === 0 ? 0.8 : 0.15, bob: 0 };
-  const t = ((now / 980) + index * 0.41) % 1;
+function battleBeat(now, seed, reduced, heavy) {
+  const speed = (heavy ? 0.76 : 0.9) + hash(seed + 7) * (heavy ? 0.22 : 0.36);
+  const period = 460 / speed;
+  const offset = hash(seed + 11);
+  if (reduced) {
+    const t = hash(seed + 3);
+    return { t, surge: 0.25 + hash(seed + 5) * 0.55, strike: t > 0.34 && t < 0.64 ? 0.8 : 0.1, stumble: false };
+  }
+  const t = ((now / period) + offset) % 1;
+  const cycle = Math.floor(now / period + offset);
+  const stumble = hash(seed + 19) < 0.2 && cycle % 4 === 1;
   let surge = 0;
   let strike = 0;
-  if (t < 0.4) {
-    const u = t / 0.4;
+  if (t < 0.36) {
+    const u = t / 0.36;
     surge = u * u;
-  } else if (t < 0.58) {
+  } else if (t < 0.64) {
     surge = 1;
-    strike = (t - 0.4) / 0.18;
+    strike = (t - 0.36) / 0.28;
   } else {
-    const u = (t - 0.58) / 0.42;
+    const u = (t - 0.64) / 0.36;
     surge = 1 - u;
-    strike = Math.max(0, 1 - u * 2.2);
+    strike = Math.max(0, 1 - u * 2);
   }
-  return { surge, strike, bob: Math.sin(t * Math.PI * 2) };
+  if (stumble) {
+    surge *= 0.22;
+    strike = 0;
+  }
+  return { t, surge, strike, stumble };
+}
+
+function poseFrame(side, beat, pose) {
+  if (pose === "fall" || beat.stumble) return { frame: "ready", fallen: true, lift: 0 };
+  if (side === "buy") {
+    if (pose === "cheer" || (beat.t >= 0.36 && beat.t < 0.64)) return { frame: "slash", fallen: false, lift: 0 };
+    if (beat.t < 0.36) return { frame: "step", fallen: false, lift: 0 };
+    return { frame: "ready", fallen: false, lift: 0 };
+  }
+  if (pose === "cheer") return { frame: "ready", fallen: false, lift: 0 };
+  if (beat.t < 0.3) return { frame: "crouch", fallen: false, lift: 0 };
+  if (beat.t < 0.68) return { frame: "hop", fallen: false, lift: 1 };
+  return { frame: "ready", fallen: false, lift: 0 };
 }
 
 function drawCrowd(ctx, scene) {
@@ -773,29 +797,23 @@ function drawCrowd(ctx, scene) {
     for (let i = 0; i < count; i += 1) {
       const seed = (buy ? 17 : 91) + i * 13;
       const lane = hash(seed + 1);
-      const motion = fightMotion(now, seed, reduced);
-      const mix = Math.pow(hash(seed), 0.45);
-      const own = buy ? 0.07 : 0.93;
-      const melee = 0.36 + hash(seed + 5) * 0.28;
-      const home = w * (own * (1 - mix) + melee * mix);
-      const reach = (18 + hash(seed + 2) * 54) * scale;
-      const celebrate = scene.celebrate === side ? 24 * scale : 0;
-      const x = home + dir * (motion.surge * reach + celebrate);
-      const clamped = Math.max(w * 0.04, Math.min(w * 0.96, x));
-      const foot = h * (0.4 + lane * 0.5) + (hash(seed + 3) - 0.5) * 36 + motion.bob * 4 * scale;
-      const crossed = buy ? clamped > front - 10 : clamped < front + 10;
-      const poseBase = poseFor(scene, side, Math.floor(lane * 4), "melee", crossed ? 2 : 0);
-      const pose = poseBase === "fall" ? "fall" : motion.strike > 0.35 ? "aim" : poseBase === "cheer" ? "cheer" : "idle";
+      const motion = battleBeat(now, seed, reduced, false);
+      const frame = poseFrame(side, motion, poseFor(scene, side, Math.floor(lane * 4), "melee", motion.strike > 0.5 ? 2 : 0));
+      const rest = buy ? 0.05 + hash(seed) * 0.3 : 0.65 + hash(seed) * 0.3;
+      const clash = 0.34 + hash(seed + 5) * 0.32;
+      const celebrate = scene.celebrate === side ? 0.03 : 0;
+      const x = w * (rest + (clash - rest) * motion.surge + dir * celebrate);
+      const clamped = Math.max(w * 0.03, Math.min(w * 0.97, x));
+      const foot = h * (0.4 + hash(seed + 1) * 0.5) + (hash(seed + 3) - 0.5) * 30 * scale;
       fighters.push({
         side,
         x: clamped,
         foot,
-        pose,
-        scale: scale * bulk * (0.82 + hash(seed + 4) * 0.38),
-        phase: now / 140 + seed,
-        hop: buy || reduced ? 0 : Math.abs(Math.sin(now / 210 + seed)) * 11 * scale,
-        order: foot + (crossed ? 40 : 0),
-        reduced,
+        frame: frame.frame,
+        fallen: frame.fallen,
+        lift: frame.lift,
+        scale: scale * bulk * (0.82 + hash(seed + 4) * 0.36),
+        order: foot + (motion.surge > 0.65 ? 30 : 0),
       });
     }
   }
@@ -907,20 +925,18 @@ function drawGiants(ctx, scene, side) {
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
   list.forEach((usd, index) => {
-    const motion = fightMotion(now, 40 + index * 9, reduced);
-    const dir = buy ? 1 : -1;
-    const home = buy ? w * (0.16 + index * 0.06) : w * (0.84 - index * 0.06);
-    const x = home + dir * motion.surge * w * (0.18 + index * 0.04);
-    const foot = h * (0.46 + hash(index + 8) * 0.36) + motion.bob * 4 * scale;
+    const motion = battleBeat(now, 40 + index * 9, reduced, true);
+    const frame = poseFrame(side, motion, "idle");
+    const rest = buy ? 0.12 + index * 0.05 : 0.88 - index * 0.05;
+    const clash = buy ? 0.4 + index * 0.04 : 0.6 - index * 0.04;
+    const x = w * (rest + (clash - rest) * motion.surge);
+    const foot = h * (0.46 + hash(index + 8) * 0.36);
     drawPerson(ctx, x, foot, {
       side,
-      kind: "shield",
       scale: scale * (1.85 + index * 0.12),
-      phase: now / 180 + index,
-      pose: motion.strike > 0.3 ? "aim" : "idle",
-      hop: buy || reduced ? 0 : Math.abs(Math.sin(now / 210 + index)) * 12 * scale,
-      crest: 1.45,
-      reduced,
+      frame: frame.frame,
+      fallen: frame.fallen,
+      lift: frame.lift,
     });
     if (buy) {
       ctx.save();
@@ -1092,8 +1108,8 @@ let fighterImages = null;
 function loadFighters() {
   if (fighterImages) return;
   const files = {
-    taoist: { idle: "daoshi-idle.png", charge: "daoshi-charge.png", strike: "daoshi-strike.png" },
-    zombie: { ground: "jiangshi-ground.png", hop: "jiangshi-hop.png" },
+    taoist: { ready: "daoshi-ready.png", step: "daoshi-step.png", slash: "daoshi-slash.png" },
+    zombie: { ready: "jiangshi-ready.png", crouch: "jiangshi-crouch.png", hop: "jiangshi-hop.png" },
   };
   fighterImages = { taoist: {}, zombie: {}, ready: false };
   const jobs = [];
@@ -1117,24 +1133,15 @@ function drawPerson(ctx, x, footY, options) {
   const images = fighterImages;
   if (!images?.ready) return;
   const buy = options.side === "buy";
-  const pose = options.pose || "idle";
-  const phase = Math.abs(options.phase || 0);
-  const hop = options.hop || 0;
   const pack = buy ? images.taoist : images.zombie;
-  let img = buy ? pack.strike : pack.ground;
-  if (pose !== "fall") {
-    if (buy) {
-      img = pose === "aim" || pose === "cheer" ? pack.strike : Math.floor(phase * 1.15) % 2 === 0 ? pack.idle : pack.charge;
-    } else {
-      img = hop > 4 ? pack.hop : pack.ground;
-    }
-  }
+  const img = pack[options.frame] || pack.ready;
   if (!img?.naturalWidth) return;
-  const height = 86 * options.scale;
+  const height = 96 * options.scale;
   const width = height * (img.naturalWidth / img.naturalHeight);
+  const lift = options.lift ? height * 0.12 : 0;
   ctx.save();
-  ctx.translate(x, footY);
-  if (pose === "fall") ctx.rotate(buy ? 1.15 : -1.15);
+  ctx.translate(x, footY - lift);
+  if (options.fallen) ctx.rotate(buy ? 1.2 : -1.2);
   ctx.drawImage(img, -width * 0.5, -height, width, height);
   ctx.restore();
 }
