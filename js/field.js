@@ -1,9 +1,10 @@
-// Original fantasy battlefield for this page. Timber camps, banners, and
-// helmeted soldiers are drawn in canvas. No game sprites or official names.
+// Original battlefield. Approved pose frames are loaded once and stamped
+// into the melee. No portraits, game sprites, or official names.
 
 const LANES = [0.4, 0.52, 0.64, 0.76];
 
 export function mountField(canvas) {
+  loadFighters();
   const ctx = canvas.getContext("2d");
   const effects = [];
   const impacts = [];
@@ -13,7 +14,8 @@ export function mountField(canvas) {
   let asks = [];
   let buyShare = 0.5;
   let walls = { bid: 0.34, ask: 0.34 };
-  let army = { buy: 8, sell: 8 };
+  let army = { buy: 6, sell: 6 };
+  let beasts = emptyBeasts();
   let reduced = false;
   let width = 0;
   let height = 0;
@@ -21,6 +23,7 @@ export function mountField(canvas) {
   let running = true;
   let celebrateUntil = 0;
   let celebrateSide = null;
+  let omen = { illum: 0.5, fear: 0.15, ready: false };
 
   const resizeObserver = new ResizeObserver(() => resize());
   if (canvas.parentElement) resizeObserver.observe(canvas.parentElement);
@@ -68,6 +71,8 @@ export function mountField(canvas) {
       impacts,
       walls,
       army,
+      beasts,
+      omen,
     };
     const heavy = effects.some((effect) => effect.type === "bomb" || effect.type === "liq" || effect.type === "airdrop");
     const shake = !reduced && (now < shakeUntil || (scene.celebrate && heavy)) ? 5 * scale : 0;
@@ -76,10 +81,11 @@ export function mountField(canvas) {
     ctx.clearRect(-20, -20, w + 40, h + 40);
     drawBackdrop(ctx, scene);
     drawDepthWash(ctx, scene, bids, asks);
+    drawPalisade(ctx, scene);
+    drawCastle(ctx, scene, "buy");
+    drawCastle(ctx, scene, "sell");
+    drawSiege(ctx, scene);
     drawTracks(ctx, scene);
-    drawFort(ctx, scene, "buy");
-    drawFort(ctx, scene, "sell");
-    drawWalls(ctx, scene);
     drawFront(ctx, scene);
     drawCrowd(ctx, scene);
     drawEffects(ctx, scene);
@@ -102,6 +108,7 @@ export function mountField(canvas) {
     } else if (now >= celebrateUntil) {
       celebrateSide = null;
     }
+    drawAtmosphere(ctx, scene);
     ctx.restore();
     drawCaptions(ctx, w);
   }
@@ -124,13 +131,30 @@ export function mountField(canvas) {
     setArmy(next) {
       if (!next) return;
       army = {
-        buy: clamp(Math.round(Number(next.buy) || 3), 2, 16),
-        sell: clamp(Math.round(Number(next.sell) || 3), 2, 16),
+        buy: clamp(Math.round(Number(next.buy) || 4), 4, 46),
+        sell: clamp(Math.round(Number(next.sell) || 4), 4, 46),
+      };
+    },
+    setBeasts(next) {
+      beasts = {
+        buy: normalizeBeasts(next?.buy),
+        sell: normalizeBeasts(next?.sell),
       };
     },
     setReduced(next) {
       reduced = Boolean(next);
       if (reduced) confetti = [];
+    },
+    setOmen(next) {
+      if (!next || !next.ready) {
+        omen = { illum: 0.5, fear: 0.15, ready: false };
+        return;
+      }
+      omen = {
+        illum: clamp(Number(next.illum) || 0, 0, 1),
+        fear: clamp(Number(next.fear) || 0, 0, 1),
+        ready: true,
+      };
     },
     spawn(event) {
       const born = performance.now();
@@ -181,7 +205,8 @@ export function mountField(canvas) {
       asks = [];
       buyShare = 0.5;
       walls = { bid: 0.34, ask: 0.34 };
-      army = { buy: 8, sell: 8 };
+      army = { buy: 6, sell: 6 };
+      beasts = emptyBeasts();
       celebrateSide = null;
       celebrateUntil = 0;
     },
@@ -193,47 +218,282 @@ export function mountField(canvas) {
 }
 
 function drawBackdrop(ctx, scene) {
-  const { w, h, front } = scene;
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, "#141824");
-  sky.addColorStop(0.22, "#3a2a38");
-  sky.addColorStop(0.34, "#8a4a32");
-  sky.addColorStop(0.34, "#4d5a38");
-  sky.addColorStop(1, "#2a241c");
+  const { w, h, front, omen, now, reduced } = scene;
+  const fear = omen?.ready ? omen.fear : 0.15;
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+  sky.addColorStop(0, mixHex("#2a3f68", "#4a2848", fear * 0.55));
+  sky.addColorStop(0.48, mixHex("#d4895a", "#b85a48", fear * 0.45));
+  sky.addColorStop(1, mixHex("#f2c48a", "#e08a62", fear * 0.25));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "rgba(255, 214, 160, 0.55)";
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillRect(((i * 97) % 100) / 100 * w, ((i * 41) % 24) / 100 * h, 1.4, 1.4);
-  }
-  ctx.fillStyle = "#3d4a34";
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.36);
-  ctx.quadraticCurveTo(w * 0.22, h * 0.28, w * 0.48, h * 0.35);
-  ctx.lineTo(w * 0.48, h * 0.4);
-  ctx.lineTo(0, h * 0.4);
-  ctx.fill();
-  ctx.fillStyle = "#4a382c";
-  ctx.beginPath();
-  ctx.moveTo(w, h * 0.37);
-  ctx.quadraticCurveTo(w * 0.74, h * 0.29, w * 0.5, h * 0.36);
-  ctx.lineTo(w * 0.5, h * 0.41);
-  ctx.lineTo(w, h * 0.41);
-  ctx.fill();
+  drawStars(ctx, scene);
+  drawClouds(ctx, scene);
+  drawMoonDisc(ctx, scene);
+  drawRidge(ctx, 0, w * 0.52, h * 0.34, h * 0.27, "#3e7a52", "#24563a");
+  drawRidge(ctx, w * 0.46, w, h * 0.35, h * 0.28, "#a24a40", "#6a2e2c");
+  drawRidge(ctx, 0, w * 0.58, h * 0.4, h * 0.33, "#4e8a58", "#2d6244");
+  drawRidge(ctx, w * 0.42, w, h * 0.41, h * 0.33, "#c45a48", "#7a342e");
+  drawDistantHost(ctx, scene);
   const dirt = ctx.createLinearGradient(0, h * 0.36, 0, h);
-  dirt.addColorStop(0, "#5d6a42");
-  dirt.addColorStop(0.55, "#4a4032");
-  dirt.addColorStop(1, "#2c261f");
+  dirt.addColorStop(0, "#8ea35a");
+  dirt.addColorStop(0.28, "#c4a06a");
+  dirt.addColorStop(0.62, "#8a6244");
+  dirt.addColorStop(1, "#3a2c22");
   ctx.fillStyle = dirt;
   ctx.fillRect(0, h * 0.36, w, h);
-  ctx.fillStyle = "rgba(46, 110, 70, 0.28)";
+  ctx.fillStyle = "rgba(64, 190, 110, 0.2)";
   ctx.fillRect(0, h * 0.36, front, h);
-  ctx.fillStyle = "rgba(120, 36, 32, 0.22)";
+  ctx.fillStyle = "rgba(220, 72, 52, 0.16)";
   ctx.fillRect(front, h * 0.36, w - front, h);
-  ctx.fillStyle = "rgba(20, 14, 10, 0.45)";
+  drawFurrows(ctx, scene);
+  ctx.fillStyle = "rgba(90, 48, 28, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(front, h * 0.72, w * 0.08, h * 0.18, 0, 0, Math.PI * 2);
+  ctx.ellipse(front, h * 0.74, w * 0.1, h * 0.2, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "rgba(255, 220, 150, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.365);
+  ctx.quadraticCurveTo(w * 0.5, h * 0.33, w, h * 0.37);
+  ctx.stroke();
+  void now;
+  void reduced;
+}
+
+function drawStars(ctx, scene) {
+  const { w, h, omen } = scene;
+  const fear = omen?.ready ? omen.fear : 0.15;
+  ctx.fillStyle = `rgba(255, 236, 210, ${0.25 + fear * 0.45})`;
+  for (let i = 0; i < 28; i += 1) {
+    const x = hash(i * 3.1) * w;
+    const y = hash(i * 5.7) * h * 0.28;
+    const size = 1 + hash(i * 9.2) * 1.6;
+    ctx.fillRect(x, y, size, size);
+  }
+}
+
+function drawClouds(ctx, scene) {
+  const { w, h, now, reduced } = scene;
+  const drift = reduced ? 20 : (now / 90) % (w + 260);
+  ctx.fillStyle = "rgba(255, 236, 210, 0.16)";
+  for (let i = 0; i < 5; i += 1) {
+    const x = ((i * 240 + 40 - drift) % (w + 280) + (w + 280)) % (w + 280) - 140;
+    const y = h * (0.05 + (i % 3) * 0.045);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 78 + i * 10, 11 + (i % 2) * 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 36, y + 3, 48, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawMoonDisc(ctx, scene) {
+  const { w, h, scale, omen } = scene;
+  const illum = omen?.ready ? clamp(omen.illum, 0, 1) : 0.5;
+  const fear = omen?.ready ? clamp(omen.fear, 0, 1) : 0.15;
+  const r = 34 * scale;
+  const x = w * 0.5;
+  const y = h * 0.13;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = omen?.ready ? 1 : 0.4;
+  const warm = fear > 0.72 ? "176, 64, 42" : "255, 228, 180";
+  const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 3.1);
+  glow.addColorStop(0, `rgba(${warm}, ${0.12 + illum * 0.28})`);
+  glow.addColorStop(1, `rgba(${warm}, 0)`);
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 3.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = fear > 0.8 ? "#160e10" : "#141820";
+  ctx.fill();
+  if (illum > 0.03) {
+    ctx.fillStyle = fear > 0.72 ? "#d2b0a0" : "#f4efe2";
+    ctx.beginPath();
+    if (illum >= 0.98) {
+      ctx.arc(0, 0, r * 0.96, 0, Math.PI * 2);
+    } else {
+      ctx.arc(0, 0, r * 0.96, -Math.PI / 2, Math.PI / 2, false);
+      const sweep = illum * 2 - 1;
+      const rx = Math.max(r * 0.04, Math.abs(sweep) * r * 0.96);
+      ctx.ellipse(0, 0, rx, r * 0.96, 0, Math.PI / 2, -Math.PI / 2, sweep < 0);
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha *= 0.22;
+  ctx.fillStyle = "#b7aa90";
+  ctx.beginPath();
+  ctx.ellipse(r * 0.12, -r * 0.08, r * 0.14, r * 0.1, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = omen?.ready ? 0.85 : 0.35;
+  ctx.strokeStyle = fear > 0.72 ? "rgba(176, 48, 36, 0.9)" : "rgba(255, 244, 220, 0.45)";
+  ctx.lineWidth = fear > 0.72 ? Math.max(2, r * 0.07) : 1.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRidge(ctx, x0, x1, crest, dip, light, shade) {
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.moveTo(x0, crest + 28);
+  ctx.quadraticCurveTo((x0 + x1) / 2, dip, x1, crest + 18);
+  ctx.lineTo(x1, crest + 70);
+  ctx.lineTo(x0, crest + 70);
+  ctx.fill();
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.moveTo(x0, crest + 18);
+  ctx.quadraticCurveTo((x0 + x1) / 2, dip + 16, x1, crest + 8);
+  ctx.lineTo(x1, crest + 36);
+  ctx.lineTo(x0, crest + 36);
+  ctx.fill();
+}
+
+function drawDistantHost(ctx, scene) {
+  const { w, h, scale } = scene;
+  for (const side of ["buy", "sell"]) {
+    const buy = side === "buy";
+    const troops = buy ? scene.army?.buy ?? 4 : scene.army?.sell ?? 4;
+    const count = clamp(4 + Math.round(troops / 3), 4, 18);
+    for (let i = 0; i < count; i += 1) {
+      const col = i % 9;
+      const row = Math.floor(i / 9);
+      const x = buy ? w * (0.02 + col * 0.026) : w * (0.98 - col * 0.026);
+      const y = h * (0.29 + row * 0.02) + hash(i + (buy ? 4 : 80)) * 6;
+      const spear = (16 + row * 6 + hash(i + 2) * 10) * scale;
+      ctx.strokeStyle = buy ? "rgba(186, 214, 170, 0.55)" : "rgba(214, 160, 140, 0.5)";
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (buy ? 7 : -7) * scale, y - spear);
+      ctx.stroke();
+      ctx.fillStyle = buy ? "rgba(28, 58, 40, 0.9)" : "rgba(74, 28, 24, 0.9)";
+      ctx.fillRect(x - 2 * scale, y - 7 * scale, 4 * scale, 8 * scale);
+      if (i % 7 === 0) {
+        ctx.fillStyle = buy ? "#2f8f4e" : "#a33b32";
+        ctx.beginPath();
+        ctx.moveTo(x, y - spear);
+        ctx.lineTo(x + (buy ? 8 : -8) * scale, y - spear + 4 * scale);
+        ctx.lineTo(x, y - spear + 7 * scale);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawFurrows(ctx, scene) {
+  const { w, h } = scene;
+  ctx.strokeStyle = "rgba(24, 18, 12, 0.22)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 8; i += 1) {
+    const y = h * (0.55 + hash(i + 20) * 0.3);
+    const x = w * (0.28 + hash(i + 23) * 0.44);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 28 + hash(i + 24) * 40, y + (hash(i + 25) - 0.5) * 6);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const x = hash(i + 40) * w;
+    const y = h * (0.5 + hash(i + 41) * 0.42);
+    ctx.fillStyle = "rgba(28, 22, 16, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + hash(i + 42) * 7, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPalisade(ctx, scene) {
+  const { w, h, scale } = scene;
+  for (const side of ["buy", "sell"]) {
+    const buy = side === "buy";
+    for (let i = 0; i < 4; i += 1) {
+      const x = buy ? w * (0.03 + i * 0.035) : w * (0.97 - i * 0.035);
+      const foot = h * (0.7 + (i % 2) * 0.06);
+      ctx.fillStyle = "#6b5438";
+      ctx.fillRect(x - 1.2 * scale, foot - 26 * scale, 2.4 * scale, 26 * scale);
+      ctx.fillStyle = buy ? "#f6e27a" : "#f4f1e6";
+      ctx.beginPath();
+      ctx.moveTo(x, foot - 26 * scale);
+      ctx.lineTo(x + (buy ? 10 : -10) * scale, foot - 20 * scale);
+      ctx.lineTo(x, foot - 16 * scale);
+      ctx.fill();
+    }
+  }
+}
+
+function drawSiege(ctx, scene) {
+  drawBrazier(ctx, scene.w * 0.2, scene.h * 0.8, scene, "#ffb15a");
+  drawBrazier(ctx, scene.w * 0.8, scene.h * 0.8, scene, "#ff7a42");
+}
+
+function drawBrazier(ctx, x, y, scene, color) {
+  const { scale, now, reduced } = scene;
+  const s = scale;
+  const flicker = reduced ? 0.7 : 0.45 + Math.abs(Math.sin(now / 140 + x)) * 0.55;
+  ctx.save();
+  ctx.fillStyle = "#2a2118";
+  ctx.fillRect(x - 7 * s, y, 14 * s, 5 * s);
+  ctx.fillStyle = "#5a4030";
+  ctx.fillRect(x - 5 * s, y - 4 * s, 10 * s, 5 * s);
+  ctx.globalAlpha = 0.35 + flicker * 0.4;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y - (8 + flicker * 6) * s, 4.5 * s, (7 + flicker * 5) * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = "#fff1c4";
+  ctx.beginPath();
+  ctx.ellipse(x, y - 6 * s, 2 * s, 3 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawAtmosphere(ctx, scene) {
+  const { w, h, omen, front } = scene;
+  const illum = omen?.ready ? omen.illum : 0.4;
+  const fear = omen?.ready ? omen.fear : 0.15;
+  const moon = ctx.createRadialGradient(w * 0.5, h * 0.12, 10, w * 0.5, h * 0.2, w * 0.48);
+  moon.addColorStop(0, `rgba(255, 236, 200, ${0.04 + illum * 0.08})`);
+  moon.addColorStop(1, "rgba(255, 236, 200, 0)");
+  ctx.fillStyle = moon;
+  ctx.fillRect(0, 0, w, h);
+  const left = ctx.createRadialGradient(w * 0.12, h * 0.72, 8, w * 0.12, h * 0.72, w * 0.28);
+  left.addColorStop(0, "rgba(120, 230, 150, 0.22)");
+  left.addColorStop(1, "rgba(120, 190, 110, 0)");
+  ctx.fillStyle = left;
+  ctx.fillRect(0, h * 0.4, front, h);
+  const right = ctx.createRadialGradient(w * 0.88, h * 0.72, 8, w * 0.88, h * 0.72, w * 0.28);
+  right.addColorStop(0, `rgba(255, 90, 60, ${0.14 + fear * 0.06})`);
+  right.addColorStop(1, "rgba(190, 70, 40, 0)");
+  ctx.fillStyle = right;
+  ctx.fillRect(front, h * 0.4, w, h);
+  const vig = ctx.createRadialGradient(w * 0.5, h * 0.55, h * 0.2, w * 0.5, h * 0.6, w * 0.72);
+  vig.addColorStop(0, "rgba(0,0,0,0)");
+  vig.addColorStop(1, "rgba(20, 16, 28, 0.16)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function mixHex(a, b, t) {
+  const amount = clamp(t, 0, 1);
+  const left = hexToRgb(a);
+  const right = hexToRgb(b);
+  const mix = left.map((channel, index) => Math.round(channel + (right[index] - channel) * amount));
+  return `rgb(${mix[0]}, ${mix[1]}, ${mix[2]})`;
+}
+
+function hexToRgb(hex) {
+  const value = hex.replace("#", "");
+  return [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16));
+}
+
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
 }
 
 function drawDepthWash(ctx, scene, bids, asks) {
@@ -250,75 +510,132 @@ function drawDepthWash(ctx, scene, bids, asks) {
 }
 
 function drawTracks(ctx, scene) {
-  const { w, h, front } = scene;
-  ctx.strokeStyle = "rgba(18, 14, 10, 0.55)";
-  ctx.lineWidth = 3;
-  ctx.lineJoin = "round";
-  for (const lane of LANES) {
-    const y = h * lane + 10;
+  const { w, h, front, scale } = scene;
+  ctx.strokeStyle = "rgba(18, 14, 10, 0.4)";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 10; i += 1) {
+    const y = h * (0.5 + hash(i + 70) * 0.38);
+    const x = i % 2 === 0 ? front - w * (0.08 + hash(i + 71) * 0.18) : front + w * (0.08 + hash(i + 72) * 0.18);
     ctx.beginPath();
-    ctx.moveTo(w * 0.08, y);
-    for (let i = 1; i <= 8; i += 1) {
-      const x = w * (0.08 + i * 0.1);
-      const jag = i % 2 === 0 ? -5 : 6;
-      if (Math.abs(x - front) < w * 0.04) continue;
-      ctx.lineTo(x, y + jag);
-    }
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (i % 2 ? 18 : -18) * scale, y + 3);
     ctx.stroke();
   }
 }
 
-function drawFort(ctx, scene, side) {
+function drawCastle(ctx, scene, side) {
   const buy = side === "buy";
-  const { w, h, scale, now, reduced, celebrate } = scene;
-  const x = buy ? w * 0.09 : w * 0.91;
-  const foot = h * 0.86;
+  const { w, h, scale, now, reduced } = scene;
   const s = scale;
+  const x = buy ? Math.max(78 * s, w * 0.1) : Math.min(w - 78 * s, w * 0.9);
+  const foot = h * 0.9;
+  const wall = buy ? "#f4ead2" : "#6a463c";
+  const wallDeep = buy ? "#e2d2a8" : "#3e2a26";
+  const roof = buy ? "#1f8a52" : "#241816";
+  const roofLite = buy ? "#8ee0c0" : "#a33b32";
+  const pulse = reduced ? 0.75 : 0.55 + Math.abs(Math.sin(now / 380)) * 0.45;
   ctx.save();
   ctx.translate(x, foot);
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillStyle = "rgba(40, 24, 12, 0.28)";
   ctx.beginPath();
-  ctx.ellipse(0, 6, 34 * s, 7 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 4 * s, 70 * s, 8 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = buy ? "#3d5a34" : "#5a3028";
-  roundRect(ctx, -34 * s, -18 * s, 68 * s, 24 * s, 3 * s);
+  ctx.fillStyle = wallDeep;
+  ctx.fillRect(-70 * s, -28 * s, 140 * s, 32 * s);
+  ctx.fillStyle = wall;
+  ctx.fillRect(-62 * s, -78 * s, 124 * s, 54 * s);
+  ctx.fillStyle = wallDeep;
+  ctx.fillRect(-74 * s, -118 * s, 34 * s, 118 * s);
+  ctx.fillRect(40 * s, -118 * s, 34 * s, 118 * s);
+  ctx.fillStyle = wall;
+  ctx.fillRect(-28 * s, -156 * s, 56 * s, 156 * s);
+  ctx.fillStyle = buy ? "#6b3a28" : "#1a120e";
+  roundRect(ctx, -14 * s, -46 * s, 28 * s, 46 * s, 12 * s);
   ctx.fill();
-  ctx.fillStyle = buy ? "#6d5338" : "#6a4034";
-  ctx.fillRect(-22 * s, -58 * s, 10 * s, 44 * s);
-  ctx.fillRect(12 * s, -58 * s, 10 * s, 44 * s);
-  ctx.fillStyle = buy ? "#8a6a42" : "#7a4a3c";
-  ctx.fillRect(-16 * s, -46 * s, 32 * s, 32 * s);
-  ctx.strokeStyle = "rgba(0,0,0,0.45)";
-  ctx.strokeRect(-16 * s, -46 * s, 32 * s, 32 * s);
-  ctx.fillStyle = buy ? "#d7e38a" : "#ffb088";
-  ctx.fillRect(-8 * s, -36 * s, 6 * s, 7 * s);
-  ctx.fillRect(3 * s, -36 * s, 6 * s, 7 * s);
+  if (!buy) {
+    ctx.fillStyle = "#f6e27a";
+    ctx.fillRect(-6 * s, -34 * s, 12 * s, 16 * s);
+    ctx.fillStyle = "#c44738";
+    ctx.fillRect(-4 * s, -31 * s, 8 * s, 2 * s);
+  } else {
+    ctx.strokeStyle = "#1a120e";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -28 * s, 7 * s, 0, Math.PI * 2);
+    ctx.moveTo(0, -35 * s);
+    ctx.lineTo(0, -21 * s);
+    ctx.moveTo(-7 * s, -28 * s);
+    ctx.lineTo(7 * s, -28 * s);
+    ctx.stroke();
+  }
+  function eave(cx, cy, hw, rise, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(cx - hw, cy);
+    ctx.quadraticCurveTo(cx - hw * 1.08, cy - rise * 0.2, cx - hw * 0.15, cy - rise);
+    ctx.quadraticCurveTo(cx + hw * 1.08, cy - rise * 0.2, cx + hw, cy);
+    ctx.lineTo(cx + hw * 0.72, cy + rise * 0.28);
+    ctx.lineTo(cx - hw * 0.72, cy + rise * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 236, 180, 0.35)";
+    ctx.fillRect(cx - hw * 0.7, cy + rise * 0.05, hw * 1.4, 2);
+    ctx.strokeStyle = "rgba(20, 16, 10, 0.28)";
+    ctx.lineWidth = 1;
+    for (let tile = -3; tile <= 3; tile += 1) {
+      ctx.beginPath();
+      ctx.moveTo(cx + tile * hw * 0.22, cy - rise * 0.15);
+      ctx.lineTo(cx + tile * hw * 0.16, cy + rise * 0.2);
+      ctx.stroke();
+    }
+  }
+  eave(-57 * s, -118 * s, 26 * s, 18 * s, roof);
+  eave(57 * s, -118 * s, 26 * s, 18 * s, roof);
+  eave(0, -156 * s, 40 * s, 26 * s, roof);
+  eave(0, -178 * s, 24 * s, 18 * s, roofLite);
+  ctx.fillStyle = roofLite;
+  ctx.beginPath();
+  ctx.moveTo(0, -196 * s);
+  ctx.lineTo(6 * s, -178 * s);
+  ctx.lineTo(-6 * s, -178 * s);
+  ctx.fill();
+  ctx.fillStyle = buy ? "#f6e27a" : "#f4f1e6";
+  ctx.fillRect(-16 * s, -168 * s, 32 * s, 10 * s);
   ctx.fillStyle = "#1a120e";
-  ctx.fillRect(-5 * s, -16 * s, 10 * s, 16 * s);
-  const wave = reduced ? 0 : Math.sin(now / 480) * 2 * s;
-  const pole = buy ? -28 * s : 28 * s;
-  ctx.strokeStyle = "#e6d2a8";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(pole, -18 * s);
-  ctx.lineTo(pole, -78 * s);
-  ctx.stroke();
-  ctx.fillStyle = buy ? "#2f8f4e" : "#c44732";
-  ctx.beginPath();
-  ctx.moveTo(pole, -78 * s + wave);
-  ctx.lineTo(pole + (buy ? 18 : -18) * s, -70 * s);
-  ctx.lineTo(pole + (buy ? 14 : -14) * s, -64 * s);
-  ctx.lineTo(pole, -66 * s);
-  ctx.fill();
+  ctx.font = `${Math.max(9, 8 * s)}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.fillText(buy ? "道观" : "义庄", 0, -160 * s);
+  if (!buy) {
+    ctx.fillStyle = "#c44738";
+    ctx.beginPath();
+    ctx.ellipse(-48 * s, -96 * s, 5 * s, 7 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(48 * s, -96 * s, 5 * s, 7 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = "#ffb15a";
+    ctx.beginPath();
+    ctx.ellipse(-48 * s, -98 * s, 2 * s, 3 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(48 * s, -98 * s, 2 * s, 3 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#4a342c";
+    ctx.fillRect(36 * s, -22 * s, 22 * s, 12 * s);
+    ctx.fillStyle = "#2a1c18";
+    ctx.beginPath();
+    ctx.moveTo(34 * s, -22 * s);
+    ctx.lineTo(60 * s, -22 * s);
+    ctx.lineTo(47 * s, -30 * s);
+    ctx.fill();
+  } else {
+    ctx.globalAlpha = pulse * 0.45;
+    ctx.fillStyle = "#fff6c8";
+    ctx.beginPath();
+    ctx.arc(0, -92 * s, 10 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.restore();
-  drawPerson(ctx, x, foot - 50 * s, {
-    side,
-    kind: "melee",
-    scale: s * 0.7,
-    phase: now / 280,
-    pose: celebrate === side ? "cheer" : "idle",
-    reduced,
-  });
 }
 
 function drawFront(ctx, scene) {
@@ -345,75 +662,368 @@ function drawFront(ctx, scene) {
     ctx.stroke();
   }
   const drift = reduced ? 0 : Math.sin(now / 700) * 6;
-  for (let i = 0; i < 4; i += 1) {
-    ctx.fillStyle = `rgba(70, 64, 60, ${0.28 + i * 0.05})`;
+  for (let i = 0; i < 6; i += 1) {
+    ctx.fillStyle = `rgba(62, 56, 50, ${0.22 + i * 0.05})`;
     ctx.beginPath();
-    ctx.ellipse(front + drift * (i % 2 ? 1 : -1), h * (0.34 + i * 0.04), 18 + i * 8, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(front + drift * (i % 2 ? 1 : -1), h * (0.32 + i * 0.035), 16 + i * 10, 7 + i, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  for (let i = 0; i < 7; i += 1) {
+    const sy = h * (0.5 + i * 0.05);
+    ctx.strokeStyle = "rgba(40, 28, 18, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(front - 18, sy);
+    ctx.lineTo(front - 4, sy - 16);
+    ctx.moveTo(front + 18, sy);
+    ctx.lineTo(front + 4, sy - 16);
+    ctx.stroke();
+  }
+  ctx.fillStyle = buyShield(true);
+  ctx.beginPath();
+  ctx.ellipse(front - 26, h * 0.78, 8, 11, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = buyShield(false);
+  ctx.beginPath();
+  ctx.ellipse(front + 28, h * 0.8, 8, 11, 0.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "#d7c49a";
   ctx.beginPath();
-  ctx.moveTo(front, h * 0.36);
-  ctx.lineTo(front + 16, h * 0.4);
-  ctx.lineTo(front, h * 0.44);
+  ctx.moveTo(front, h * 0.34);
+  ctx.lineTo(front + 18, h * 0.4);
+  ctx.lineTo(front, h * 0.46);
   ctx.fill();
+  ctx.strokeStyle = "#8a6840";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(front, h * 0.46);
+  ctx.lineTo(front, h * 0.62);
+  ctx.stroke();
   void w;
+}
+
+function buyShield(buy) {
+  return buy ? "#245c38" : "#8a342c";
 }
 
 function drawWalls(ctx, scene) {
   const { w, h, scale } = scene;
-  const bid = scene.walls?.bid ?? 0.34;
-  const ask = scene.walls?.ask ?? 0.34;
-  drawCourse(w * 0.125, bid, true);
-  drawCourse(w * 0.875, ask, false);
-  function drawCourse(anchor, strength, buy) {
-    const thick = (18 + strength * 62) * scale;
+  drawCourse(w * 0.11, true);
+  drawCourse(w * 0.89, false);
+  function drawCourse(anchor, buy) {
+    const thick = 26 * scale;
     const top = h * 0.4;
     const courses = 8;
     const step = (h * 0.46) / courses;
     for (let i = 0; i < courses; i += 1) {
-      ctx.fillStyle = buy ? (i % 2 ? "#245c38" : "#3f8f55") : (i % 2 ? "#6e2a24" : "#b44838");
-      const inset = (i % 2) * 5 * scale;
+      const inset = (i % 2) * 4 * scale;
       const x = buy ? anchor : anchor - thick + inset;
-      ctx.fillRect(x, top + i * step, Math.max(8, thick - inset), step - 2);
-      ctx.strokeStyle = "rgba(0,0,0,0.4)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, top + i * step, Math.max(8, thick - inset), step - 2);
+      const width = Math.max(10, thick - inset);
+      const y = top + i * step;
+      const brick = Math.max(8, 12 * scale);
+      const count = Math.max(1, Math.floor(width / brick));
+      for (let b = 0; b < count; b += 1) {
+        const shift = i % 2 ? brick * 0.45 : 0;
+        const bx = x + b * brick + shift;
+        if (bx > x + width - 4) continue;
+        const shade = (b + i) % 2;
+        ctx.fillStyle = buy ? (shade ? "#1f6a40" : "#3f8f55") : (shade ? "#8d342c" : "#c85a42");
+        ctx.fillRect(bx, y + 1, Math.min(brick - 2, x + width - bx), step - 3);
+      }
+    }
+    const lip = top - 11 * scale;
+    const merlons = Math.max(3, Math.round(thick / (12 * scale)));
+    for (let i = 0; i < merlons; i += 1) {
+      const tooth = buy ? anchor + i * (thick / merlons) : anchor - thick + i * (thick / merlons);
+      ctx.fillStyle = buy ? "#163c28" : "#4a201c";
+      ctx.fillRect(tooth, lip, Math.max(5, thick / merlons - 3 * scale), 12 * scale);
     }
   }
 }
 
+function battleBeat(now, seed, reduced, heavy) {
+  const speed = (heavy ? 0.76 : 0.9) + hash(seed + 7) * (heavy ? 0.22 : 0.36);
+  const period = 460 / speed;
+  const offset = hash(seed + 11);
+  if (reduced) {
+    const t = hash(seed + 3);
+    return { t, surge: 0.25 + hash(seed + 5) * 0.55, strike: t > 0.34 && t < 0.64 ? 0.8 : 0.1, stumble: false };
+  }
+  const t = ((now / period) + offset) % 1;
+  const cycle = Math.floor(now / period + offset);
+  const stumble = hash(seed + 19) < 0.2 && cycle % 4 === 1;
+  let surge = 0;
+  let strike = 0;
+  if (t < 0.36) {
+    const u = t / 0.36;
+    surge = u * u;
+  } else if (t < 0.64) {
+    surge = 1;
+    strike = (t - 0.36) / 0.28;
+  } else {
+    const u = (t - 0.64) / 0.36;
+    surge = 1 - u;
+    strike = Math.max(0, 1 - u * 2);
+  }
+  if (stumble) {
+    surge *= 0.22;
+    strike = 0;
+  }
+  return { t, surge, strike, stumble };
+}
+
+function poseFrame(side, beat, pose) {
+  if (pose === "fall" || beat.stumble) return { frame: "ready", fallen: true, lift: 0 };
+  if (side === "buy") {
+    if (pose === "cheer" || (beat.t >= 0.36 && beat.t < 0.64)) return { frame: "slash", fallen: false, lift: 0 };
+    if (beat.t < 0.36) return { frame: "step", fallen: false, lift: 0 };
+    return { frame: "ready", fallen: false, lift: 0 };
+  }
+  if (pose === "cheer") return { frame: "ready", fallen: false, lift: 0 };
+  if (beat.t < 0.3) return { frame: "crouch", fallen: false, lift: 0 };
+  if (beat.t < 0.68) return { frame: "hop", fallen: false, lift: 1 };
+  return { frame: "ready", fallen: false, lift: 0 };
+}
+
 function drawCrowd(ctx, scene) {
-  const { h, now, reduced, scale } = scene;
-  const lanes = LANES.length;
+  const { h, w, now, reduced, scale, front } = scene;
+  for (const side of ["buy", "sell"]) drawDragons(ctx, scene, side);
+  const fighters = [];
   for (const side of ["buy", "sell"]) {
     const count = side === "buy" ? scene.army?.buy ?? 8 : scene.army?.sell ?? 8;
-    const slots = [];
+    const buy = side === "buy";
+    const dir = buy ? 1 : -1;
+    const bulk = count > 28 ? 0.7 : count > 14 ? 0.86 : 1;
     for (let i = 0; i < count; i += 1) {
-      const lane = i % lanes;
-      const rank = Math.floor(i / lanes);
-      slots.push({ lane, rank });
-    }
-    const maxRank = slots.reduce((m, slot) => Math.max(m, slot.rank), 0);
-    for (const slot of slots) {
-      const frontRank = slot.rank === maxRank;
-      const kind = frontRank ? "melee" : slot.rank === maxRank - 1 ? "archer" : "shield";
-      const foot = h * LANES[slot.lane] + ((slot.lane % 2) - 0.5) * 5;
-      const surge = scene.celebrate === side ? 36 * scale : 0;
-      const lunge = reduced ? 0 : Math.max(0, Math.sin(now / 240 + slot.lane + slot.rank)) * (kind === "melee" ? 18 : 7) * scale;
-      const dir = side === "buy" ? 1 : -1;
-      const poseBase = poseFor(scene, side, slot.lane, kind, frontRank ? 2 : slot.rank);
-      const pose = poseBase === "idle" && kind === "melee" && !reduced && Math.sin(now / 240 + slot.lane) > 0.05 ? "aim" : poseBase;
-      drawPerson(ctx, clashX(scene, side, slot.rank, maxRank + 1) + dir * (lunge + surge), foot, {
+      const seed = (buy ? 17 : 91) + i * 13;
+      const lane = hash(seed + 1);
+      const motion = battleBeat(now, seed, reduced, false);
+      const frame = poseFrame(side, motion, poseFor(scene, side, Math.floor(lane * 4), "melee", motion.strike > 0.5 ? 2 : 0));
+      const rest = buy ? 0.05 + hash(seed) * 0.3 : 0.65 + hash(seed) * 0.3;
+      const clash = 0.34 + hash(seed + 5) * 0.32;
+      const celebrate = scene.celebrate === side ? 0.03 : 0;
+      const x = w * (rest + (clash - rest) * motion.surge + dir * celebrate);
+      const clamped = Math.max(w * 0.03, Math.min(w * 0.97, x));
+      const foot = h * (0.4 + hash(seed + 1) * 0.5) + (hash(seed + 3) - 0.5) * 30 * scale;
+      fighters.push({
         side,
-        kind,
-        scale: scale * (kind === "melee" ? 1.02 : 0.86),
-        phase: now / 130 + slot.lane + slot.rank,
-        pose,
-        reduced,
+        x: clamped,
+        foot,
+        frame: frame.frame,
+        fallen: frame.fallen,
+        lift: frame.lift,
+        scale: scale * bulk * (0.82 + hash(seed + 4) * 0.36),
+        order: foot + (motion.surge > 0.65 ? 30 : 0),
       });
     }
   }
+  fighters.sort((a, b) => a.order - b.order);
+  for (const fighter of fighters) {
+    drawPerson(ctx, fighter.x, fighter.foot, fighter);
+  }
+  for (const side of ["buy", "sell"]) {
+    drawGiants(ctx, scene, side);
+    drawCannons(ctx, scene, side);
+  }
+}
+
+function emptyBeasts() {
+  return {
+    buy: { giants: [], cannons: [], dragons: [] },
+    sell: { giants: [], cannons: [], dragons: [] },
+  };
+}
+
+function normalizeBeasts(pack) {
+  const take = (list, max) => (Array.isArray(list) ? list.filter((n) => n > 0).slice(0, max) : []);
+  return {
+    giants: take(pack?.giants, 3),
+    cannons: take(pack?.cannons, 2),
+    dragons: take(pack?.dragons, 1),
+  };
+}
+
+function drawDragons(ctx, scene, side) {
+  const pack = side === "buy" ? scene.beasts?.buy : scene.beasts?.sell;
+  if (!pack?.dragons?.length) return;
+  const buy = side === "buy";
+  const { w, h, scale, now, reduced } = scene;
+  const swoop = reduced ? 0 : Math.sin(now / 640) * w * 0.07;
+  const x = (buy ? w * 0.28 : w * 0.72) + (buy ? 1 : -1) * swoop;
+  const y = h * (0.16 + (reduced ? 0.02 : Math.abs(Math.sin(now / 520)) * 0.06));
+  const s = scale;
+  const face = buy ? 1 : -1;
+  const flap = reduced ? 0 : Math.sin(now / 260) * 8 * s;
+  const body = buy ? "#e7c56a" : "#6d8a78";
+  const wing = buy ? "#fff1b8" : "#d7e0d4";
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(-face * 28 * s, 10 * s);
+  ctx.quadraticCurveTo(-face * 8 * s, 16 * s, face * 6 * s, 4 * s);
+  ctx.quadraticCurveTo(face * 16 * s, -2 * s, face * 28 * s, -6 * s);
+  ctx.quadraticCurveTo(face * 10 * s, 2 * s, -face * 6 * s, 2 * s);
+  ctx.quadraticCurveTo(-face * 18 * s, 4 * s, -face * 28 * s, 10 * s);
+  ctx.fill();
+  ctx.strokeStyle = "#f0d090";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-face * 16 * s, 6 * s);
+  ctx.lineTo(-face * 10 * s, 2 * s);
+  ctx.moveTo(-face * 4 * s, 4 * s);
+  ctx.lineTo(face * 2 * s, 0);
+  ctx.moveTo(face * 10 * s, 0);
+  ctx.lineTo(face * 16 * s, -4 * s);
+  ctx.stroke();
+  ctx.fillStyle = wing;
+  ctx.beginPath();
+  ctx.moveTo(-face * 4 * s, 0);
+  ctx.lineTo(-face * 22 * s, -22 * s + flap);
+  ctx.lineTo(face * 4 * s, -4 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(face * 8 * s, -2 * s);
+  ctx.lineTo(face * 6 * s, -24 * s - flap);
+  ctx.lineTo(face * 24 * s, -6 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = body;
+  ctx.stroke();
+  ctx.fillStyle = "#f6e2b0";
+  ctx.beginPath();
+  ctx.moveTo(face * 26 * s, -8 * s);
+  ctx.lineTo(face * 40 * s, -12 * s);
+  ctx.lineTo(face * 34 * s, -2 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = buy ? "#7dffc3" : "#ff8f78";
+  ctx.beginPath();
+  ctx.moveTo(face * 32 * s, -14 * s);
+  ctx.lineTo(face * 36 * s, -24 * s);
+  ctx.lineTo(face * 30 * s, -12 * s);
+  ctx.fill();
+  ctx.fillStyle = "#1a140c";
+  ctx.fillRect(face * 33 * s, -10 * s, 2 * s, 2 * s);
+  ctx.fillStyle = buy ? "rgba(255, 236, 140, 0.92)" : "rgba(120, 255, 170, 0.75)";
+  ctx.beginPath();
+  ctx.moveTo(face * 40 * s, -8 * s);
+  ctx.lineTo(face * 62 * s, -16 * s);
+  ctx.lineTo(face * 54 * s, -4 * s);
+  ctx.lineTo(face * 40 * s, -2 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  paintLabel(ctx, "火龙", x, y - 30 * s);
+}
+
+function drawGiants(ctx, scene, side) {
+  const pack = side === "buy" ? scene.beasts?.buy : scene.beasts?.sell;
+  const list = pack?.giants || [];
+  if (!list.length) return;
+  const buy = side === "buy";
+  const { w, h, scale, now, reduced } = scene;
+  list.forEach((usd, index) => {
+    const motion = battleBeat(now, 40 + index * 9, reduced, true);
+    const frame = poseFrame(side, motion, "idle");
+    const rest = buy ? 0.12 + index * 0.05 : 0.88 - index * 0.05;
+    const clash = buy ? 0.4 + index * 0.04 : 0.6 - index * 0.04;
+    const x = w * (rest + (clash - rest) * motion.surge);
+    const foot = h * (0.46 + hash(index + 8) * 0.36);
+    drawPerson(ctx, x, foot, {
+      side,
+      scale: scale * (1.85 + index * 0.12),
+      frame: frame.frame,
+      fallen: frame.fallen,
+      lift: frame.lift,
+    });
+    if (buy) {
+      ctx.save();
+      ctx.globalAlpha = reduced ? 0.45 : 0.35 + Math.abs(Math.sin(now / 300 + index)) * 0.35;
+      ctx.strokeStyle = "#f6e27a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, foot - 36 * scale, 22 * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    paintLabel(ctx, "巨人", x, foot - 78 * scale);
+    void usd;
+  });
+}
+
+function drawCannons(ctx, scene, side) {
+  const pack = side === "buy" ? scene.beasts?.buy : scene.beasts?.sell;
+  const list = pack?.cannons || [];
+  if (!list.length) return;
+  const buy = side === "buy";
+  const { w, h, scale, now, reduced } = scene;
+  list.forEach((usd, index) => {
+    const x = buy ? w * (0.14 + index * 0.04) : w * (0.86 - index * 0.04);
+    const y = h * (0.66 + index * 0.12);
+    const s = scale * 1.15;
+    const face = buy ? 1 : -1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "rgba(40, 24, 12, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(0, 10 * s, 18 * s, 4 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#5a4030";
+    ctx.beginPath();
+    ctx.arc(-8 * s, 6 * s, 5 * s, 0, Math.PI * 2);
+    ctx.arc(10 * s, 6 * s, 5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    if (buy) {
+      ctx.fillStyle = "#c9a15a";
+      roundRect(ctx, -6 * s, -8 * s, 30 * s, 10 * s, 3 * s);
+      ctx.fill();
+      ctx.strokeStyle = "#f6e2b0";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = "#f6e27a";
+      ctx.fillRect(8 * s, -14 * s, 8 * s, 6 * s);
+      ctx.fillStyle = "#c44738";
+      ctx.fillRect(11 * s, -13 * s, 2 * s, 4 * s);
+      ctx.globalAlpha = reduced ? 0.7 : 0.45 + Math.abs(Math.sin(now / 160 + index)) * 0.4;
+      ctx.fillStyle = "#fff6c8";
+      ctx.beginPath();
+      ctx.moveTo(face * 24 * s, -4 * s);
+      ctx.lineTo(face * 36 * s, -10 * s);
+      ctx.lineTo(face * 30 * s, 2 * s);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "#4a342c";
+      ctx.beginPath();
+      ctx.moveTo(-16 * s, -2 * s);
+      ctx.lineTo(18 * s, -8 * s);
+      ctx.lineTo(22 * s, 4 * s);
+      ctx.lineTo(-12 * s, 8 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#2a1c18";
+      ctx.beginPath();
+      ctx.moveTo(-16 * s, -2 * s);
+      ctx.lineTo(18 * s, -8 * s);
+      ctx.lineTo(14 * s, -14 * s);
+      ctx.lineTo(-18 * s, -8 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f6e27a";
+      ctx.fillRect(0, -12 * s, 8 * s, 6 * s);
+      ctx.globalAlpha = reduced ? 0.7 : 0.5 + Math.abs(Math.sin(now / 180 + index)) * 0.4;
+      ctx.fillStyle = "#7dffc3";
+      ctx.beginPath();
+      ctx.moveTo(face * 20 * s, -4 * s);
+      ctx.lineTo(face * 34 * s, -12 * s);
+      ctx.lineTo(face * 28 * s, 2 * s);
+      ctx.fill();
+    }
+    ctx.restore();
+    paintLabel(ctx, "火炮", x, y - 26 * s);
+    void usd;
+  });
 }
 
 function clashX(scene, side, rank, ranks) {
@@ -475,139 +1085,64 @@ function drawCaptions(ctx, w) {
   ctx.font = '700 13px "WenQuanYi Micro Hei", "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.textAlign = "left";
   ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillText("多军", 13, 22);
-  ctx.fillText("多军营地", 13, 40);
+  ctx.fillText("多军 · 道士", 13, 22);
+  ctx.fillText("道观", 13, 40);
   ctx.fillStyle = "#e7ffd2";
-  ctx.fillText("多军", 12, 21);
+  ctx.fillText("多军 · 道士", 12, 21);
   ctx.fillStyle = "#b6e38a";
-  ctx.fillText("多军营地", 12, 39);
+  ctx.fillText("道观", 12, 39);
   ctx.textAlign = "right";
   ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillText("空军", w - 11, 22);
-  ctx.fillText("空军营地", w - 11, 40);
+  ctx.fillText("空军 · 僵尸", w - 11, 22);
+  ctx.fillText("义庄", w - 11, 40);
   ctx.fillStyle = "#ffe4d8";
-  ctx.fillText("空军", w - 12, 21);
+  ctx.fillText("空军 · 僵尸", w - 12, 21);
   ctx.fillStyle = "#ffb199";
-  ctx.fillText("空军营地", w - 12, 39);
+  ctx.fillText("义庄", w - 12, 39);
   ctx.textAlign = "left";
 }
 
-function drawPerson(ctx, x, footY, options) {
-  const s = options.scale;
-  const buy = options.side === "buy";
-  const face = buy ? 1 : -1;
-  const phase = options.reduced ? 0.4 : options.phase;
-  const pose = options.pose || "idle";
-  ctx.save();
-  ctx.translate(x, footY);
-  if (pose === "fall") ctx.rotate(face * 1.2);
-  else if (pose === "cheer" && !options.reduced) ctx.translate(0, -Math.abs(Math.sin(phase * 2)) * 5 * s);
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 8 * s, 2.4 * s, 0, 0, Math.PI * 2);
-  ctx.fill();
+const FIGHTER_URL = (file) => new URL(`../assets/fighters/${file}`, import.meta.url).href;
+let fighterImages = null;
 
-  const step = pose === "fall" || options.reduced ? 0.25 : Math.sin(phase);
-  ctx.strokeStyle = buy ? "#10281e" : "#3a2018";
-  ctx.lineWidth = 2.4 * s;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-2.2 * s, -9 * s);
-  ctx.lineTo(-2.2 * s + step * 5 * s, 0);
-  ctx.moveTo(2.2 * s, -9 * s);
-  ctx.lineTo(2.2 * s - step * 5 * s, 0);
-  ctx.stroke();
-
-  ctx.fillStyle = buy ? "#1d4a30" : "#6a241e";
-  ctx.beginPath();
-  ctx.moveTo(-8 * s, -18 * s);
-  ctx.lineTo(8 * s, -18 * s);
-  ctx.lineTo(5 * s, -4 * s);
-  ctx.lineTo(-5 * s, -4 * s);
-  ctx.fill();
-  ctx.fillStyle = buy ? "#2f7a45" : "#b13a2e";
-  roundRect(ctx, -6 * s, -22 * s, 12 * s, 14 * s, 3 * s);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.45)";
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  ctx.fillStyle = buy ? "#234e32" : "#4e1c22";
-  ctx.beginPath();
-  ctx.arc(0, -31 * s, 6.6 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#e7c8a4";
-  ctx.beginPath();
-  ctx.arc(0, -27.5 * s, 5 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = "#1a120e";
-  if (pose === "fall") {
-    ctx.strokeStyle = "#1a120e";
-    ctx.lineWidth = 1.2 * s;
-    ctx.beginPath();
-    ctx.moveTo(-3 * s, -30 * s);
-    ctx.lineTo(-1 * s, -28 * s);
-    ctx.moveTo(-1 * s, -30 * s);
-    ctx.lineTo(-3 * s, -28 * s);
-    ctx.moveTo(1.4 * s, -30 * s);
-    ctx.lineTo(3.4 * s, -28 * s);
-    ctx.moveTo(3.4 * s, -30 * s);
-    ctx.lineTo(1.4 * s, -28 * s);
-    ctx.stroke();
-  } else {
-    ctx.fillRect(-2.6 * s * face, -29.2 * s, 1.5 * s, 1.8 * s);
-    ctx.fillRect(1.1 * s * face, -29.2 * s, 1.5 * s, 1.8 * s);
-  }
-
-  ctx.strokeStyle = buy ? "#f0c89a" : "#f3d2c0";
-  ctx.lineWidth = 2 * s;
-  ctx.beginPath();
-  if (pose === "cheer") {
-    ctx.moveTo(-4 * s, -18 * s);
-    ctx.lineTo(-7 * s, -30 * s);
-    ctx.moveTo(4 * s, -18 * s);
-    ctx.lineTo(7 * s, -30 * s);
-  } else if (pose === "aim") {
-    ctx.moveTo(face * 4 * s, -18 * s);
-    ctx.lineTo(face * 12 * s, -16 * s);
-  } else {
-    const swing = options.reduced ? 0.2 : Math.sin(phase) * 0.45;
-    ctx.moveTo(-4 * s, -18 * s);
-    ctx.lineTo(-7 * s, -12 * s + swing * 4 * s);
-    ctx.moveTo(4 * s, -18 * s);
-    ctx.lineTo(7 * s, -12 * s - swing * 4 * s);
-  }
-  ctx.stroke();
-
-  if (pose !== "fall" && options.kind === "shield") {
-    ctx.fillStyle = buy ? "#7dbe62" : "#e07a62";
-    ctx.strokeStyle = "#1a120e";
-    ctx.beginPath();
-    ctx.moveTo(face * 8 * s, -22 * s);
-    ctx.lineTo(face * 14 * s, -16 * s);
-    ctx.lineTo(face * 8 * s, -8 * s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-  if (pose !== "fall" && options.kind !== "shield") {
-    ctx.strokeStyle = "#2a2118";
-    ctx.lineWidth = 2.2 * s;
-    ctx.beginPath();
-    ctx.moveTo(face * 2 * s, -16 * s);
-    ctx.lineTo(face * (pose === "aim" ? 18 : 12) * s, -18 * s);
-    ctx.stroke();
-    if (options.kind === "archer") {
-      ctx.strokeStyle = buy ? "#d7ec9a" : "#ffd0b8";
-      ctx.lineWidth = 1.5 * s;
-      ctx.beginPath();
-      const bx = face * 12 * s;
-      ctx.arc(bx, -16 * s, 5.5 * s, face === 1 ? -1.2 : Math.PI - 1.2, face === 1 ? 1.2 : Math.PI + 1.2);
-      ctx.stroke();
+function loadFighters() {
+  if (fighterImages) return;
+  const files = {
+    taoist: { ready: "daoshi-ready.png", step: "daoshi-step.png", slash: "daoshi-slash.png" },
+    zombie: { ready: "jiangshi-ready.png", crouch: "jiangshi-crouch.png", hop: "jiangshi-hop.png" },
+  };
+  fighterImages = { taoist: {}, zombie: {}, ready: false };
+  const jobs = [];
+  for (const side of Object.keys(files)) {
+    for (const key of Object.keys(files[side])) {
+      const img = new Image();
+      fighterImages[side][key] = img;
+      jobs.push(new Promise((resolve) => {
+        img.onload = () => resolve();
+        img.onerror = () => resolve();
+        img.src = FIGHTER_URL(files[side][key]);
+      }));
     }
   }
+  Promise.all(jobs).then(() => {
+    fighterImages.ready = true;
+  });
+}
+
+function drawPerson(ctx, x, footY, options) {
+  const images = fighterImages;
+  if (!images?.ready) return;
+  const buy = options.side === "buy";
+  const pack = buy ? images.taoist : images.zombie;
+  const img = pack[options.frame] || pack.ready;
+  if (!img?.naturalWidth) return;
+  const height = 96 * options.scale;
+  const width = height * (img.naturalWidth / img.naturalHeight);
+  const lift = options.lift ? height * 0.12 : 0;
+  ctx.save();
+  ctx.translate(x, footY - lift);
+  if (options.fallen) ctx.rotate(buy ? 1.2 : -1.2);
+  ctx.drawImage(img, -width * 0.5, -height, width, height);
   ctx.restore();
 }
 
@@ -678,16 +1213,16 @@ function drawBomb(ctx, effect, raw, scene, y) {
   ctx.arc(boom, y, radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.globalAlpha *= 0.8;
-  ctx.beginPath();
-  ctx.arc(boom, y, radius * (0.45 + blast * 0.4), 0, Math.PI * 2);
-  ctx.stroke();
-  for (let i = 0; i < 8; i += 1) {
-    const angle = (Math.PI * 2 * i) / 8;
+  ctx.globalAlpha *= 0.9;
+  for (let i = 0; i < 7; i += 1) {
+    const angle = (Math.PI * 2 * i) / 7 + blast * 0.4;
+    const len = radius * (0.55 + (i % 3) * 0.16);
+    const spread = 0.22 + (i % 2) * 0.08;
     ctx.beginPath();
-    ctx.moveTo(boom + Math.cos(angle) * 4, y + Math.sin(angle) * 4);
-    ctx.lineTo(boom + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
-    ctx.stroke();
+    ctx.moveTo(boom, y);
+    ctx.lineTo(boom + Math.cos(angle - spread) * len, y + Math.sin(angle - spread) * len * 0.72);
+    ctx.lineTo(boom + Math.cos(angle + spread) * len * 0.7, y + Math.sin(angle + spread) * len);
+    ctx.fill();
   }
   paintLabel(ctx, "炸弹", boom, y - radius - 4);
 }

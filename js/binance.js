@@ -46,6 +46,8 @@ export function restUrls(symbol) {
     ticker: `${REST_ORIGIN}/fapi/v1/ticker/24hr?symbol=${q}`,
     openInterest: `${REST_ORIGIN}/fapi/v1/openInterest?symbol=${q}`,
     depth: `${REST_ORIGIN}/fapi/v1/depth?symbol=${q}&limit=20`,
+    book: `${REST_ORIGIN}/fapi/v1/depth?symbol=${q}&limit=500`,
+    klines: `${REST_ORIGIN}/fapi/v1/klines?symbol=${q}&interval=1m&limit=60`,
     accounts: `${REST_ORIGIN}/futures/data/globalLongShortAccountRatio?symbol=${q}&period=5m&limit=1`,
     taker: `${REST_ORIGIN}/futures/data/takerlongshortRatio?symbol=${q}&period=5m&limit=1`,
   };
@@ -123,6 +125,8 @@ export async function fetchSnapshot(symbol, signal) {
     ticker: bag.ticker.ok ? bag.ticker.data : null,
     openInterest: bag.openInterest.ok ? bag.openInterest.data : null,
     depth: bag.depth.ok ? bag.depth.data : null,
+    book: bag.book.ok ? bag.book.data : null,
+    klines: bag.klines.ok && Array.isArray(bag.klines.data) ? bag.klines.data : null,
     accounts: bag.accounts.ok ? firstRow(bag.accounts.data) : null,
     taker: bag.taker.ok ? firstRow(bag.taker.data) : null,
   };

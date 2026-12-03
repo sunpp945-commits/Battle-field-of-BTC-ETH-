@@ -27,10 +27,18 @@ import {
   streakCopy,
   sumNotional,
   usdNotional,
-  wallStrength,
+  moonPhaseForVix,
+  wickOutlook,
+  takerFlow,
+  estimateLiqCapital,
+  LIQ_BUCKETS,
+  bucketDistance,
+  bookCreatures,
+  unitThresholds,
 } from "./math.js";
 import { createFeed, fetchMarketList, fetchSnapshot } from "./binance.js";
-import { mountField } from "./field.js?v=4";
+import { fetchVix } from "./vix.js";
+import { mountField } from "./field.js?v=13";
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,6 +70,13 @@ let openedAt = 0;
 let lastTradeAt = 0;
 let nextFunding = null;
 let shownStreak = "";
+let heldVix = null;
+let lastEstimate = null;
+let vixGen = 0;
+let vixAbort = null;
+let vixTimer = 0;
+const WICK_NOTE = "近 60 根 1 分钟 K 线里，影线至少占振幅 55%，且不短于另一侧的 1.8 倍，振幅还要超过 0.08% 和这批振幅中位数的 35%。概率就是这类 K 线的占比。近 15 根如果改向，概率改按这 15 根重算。不是预测，也不是币安指标。";
+const LIQ_NOTE = liqNote();
 
 const els = {
   coinOpen: $("coin-open"),
@@ -112,12 +127,31 @@ const els = {
   rules: $("rules"),
   chips: $("chips"),
   energy: $("energy"),
+  omenName: $("omen-name"),
+  omenValue: $("omen-value"),
+  omenTone: $("omen-tone"),
+  omenScale: $("omen-scale"),
+  omenSource: $("omen-source"),
+  wickCard: $("wick-card"),
+  wickKicker: $("wick-kicker"),
+  wickProb: $("wick-prob"),
+  wickSplit: $("wick-split"),
+  wickNote: $("wick-note"),
+  liqUp: $("liq-up"),
+  liqUpSub: $("liq-up-sub"),
+  liqDown: $("liq-down"),
+  liqDownSub: $("liq-down-sub"),
+  liqNote: $("liq-note"),
+  unitLegend: $("unit-legend"),
 };
 
 boot();
 
 function boot() {
   els.note.textContent = barCaption();
+  els.wickNote.textContent = WICK_NOTE;
+  els.liqNote.textContent = LIQ_NOTE;
+  paintUnitLegend();
   renderLegend();
   renderChips();
   applyMotion();
@@ -146,6 +180,7 @@ function boot() {
   });
   selectCoin(coinId, { history: "replace" });
   loadMarkets();
+  pullVix();
   setInterval(heartbeat, 250);
 }
 
@@ -199,6 +234,7 @@ function selectCoin(nextId, options = {}) {
   shownStreak = "";
   clearTape();
   resetQuote();
+  clearEstimates();
   paintEnergy(energy.snapshot(Date.now()));
   paintLink();
 
@@ -310,10 +346,12 @@ function applyFireRules() {
   energy.setRules(fire.overrides);
   if (!equityMode) {
     els.tierNote.textContent = "加密货币用固定分档：炮弹 1.5万，炸弹 25万，空投 100万。占优仍是 58%、合计至少 50万、满 20 秒。";
+    paintUnitLegend();
     return;
   }
   const known = quoteVolume > 0 ? `按 24 小时成交额 ${formatCompactUsd(quoteVolume)} 缩小` : "24 小时成交额还没到，先用较小分档";
   els.tierNote.textContent = `股票/ETF 永续的炮弹、炸弹、空投已${known}。当前炸弹约 ${formatCompactUsd(fire.bombUsd)}，空投约 ${formatCompactUsd(fire.airdropUsd)}。这不是 BTC 的 25万 / 100万。占优比例仍是 58%，满 20 秒。`;
+  paintUnitLegend();
 }
 
 async function loadMarkets() {
@@ -498,16 +536,26 @@ function paintBook(bids, asks) {
   if (!bands) {
     els.book.textContent = "盘口还没有到";
     setText(els.wallMid, "中间价 —");
-    setText(els.wallBid, "多军城墙 —");
-    setText(els.wallAsk, "空军城墙 —");
+    setText(els.wallBid, "多军买盘 —");
+    setText(els.wallAsk, "空军卖盘 —");
+    field.setBeasts(null);
     return;
   }
-  const walls = wallStrength(bands.bid.one, bands.ask.one);
-  field.setWalls(walls);
+  const gates = unitThresholds(equityMode ? scaledFireRules(quoteVolume, true).scale : 1);
+  field.setBeasts({
+    buy: bookCreatures(bids, gates),
+    sell: bookCreatures(asks, gates),
+  });
   setText(els.wallMid, `中间价 ${formatPrice(bands.mid)}`);
-  setText(els.wallBid, `多军 ±0.5% ${formatCompactUsd(bands.bid.half)} · ±1% ${formatCompactUsd(bands.bid.one)}`);
-  setText(els.wallAsk, `空军 ±0.5% ${formatCompactUsd(bands.ask.half)} · ±1% ${formatCompactUsd(bands.ask.one)}`);
-  els.book.textContent = "城墙按距中间价 1% 内的挂单名义金额变厚，不触发炸弹或大获全胜。";
+  setText(els.wallBid, `多军买盘 ±0.5% ${formatCompactUsd(bands.bid.half)} · ±1% ${formatCompactUsd(bands.bid.one)}`);
+  setText(els.wallAsk, `空军卖盘 ±0.5% ${formatCompactUsd(bands.ask.half)} · ±1% ${formatCompactUsd(bands.ask.one)}`);
+  els.book.textContent = "人数是近 60 秒主动成交。单档大挂单才画成巨人、火炮或火龙。城墙不再变厚，也不触发炸弹或大获全胜。";
+}
+
+function paintUnitLegend() {
+  const gates = unitThresholds(equityMode ? scaledFireRules(quoteVolume, true).scale : 1);
+  const equity = equityMode ? "股票/ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。" : "加密货币用固定门槛。";
+  els.unitLegend.textContent = `多军是道士，空军是僵尸。兵力是近 60 秒主动成交，人越多这一侧成交越多。城楼只是营地。巨人 ≥ ${formatCompactUsd(gates.giantUsd)}，火炮 ≥ ${formatCompactUsd(gates.cannonUsd)}，火龙 ≥ ${formatCompactUsd(gates.dragonUsd)}。道士画成符阵、法器、符火龙，僵尸画成巨僵、棺材炮、尸火鬼龙。${equity}不是币安官方图。`;
 }
 
 function showVictory(side) {
@@ -618,6 +666,14 @@ function applyRest(snap) {
   if (snap.ticker) {
     paintTicker(snap.ticker.priceChangePercent, snap.ticker.quoteVolume, snap.ticker.lastPrice);
   }
+  const symbol = currentSymbol();
+  if (!lastEstimate || lastEstimate.symbol !== symbol) lastEstimate = { symbol };
+  if (snap.klines) lastEstimate.klines = snap.klines;
+  if (snap.book && Array.isArray(snap.book.bids) && Array.isArray(snap.book.asks)) lastEstimate.book = snap.book;
+  if (snap.openInterest) lastEstimate.openInterest = snap.openInterest;
+  if (snap.accounts) lastEstimate.accounts = snap.accounts;
+  paintWick(lastEstimate.klines || null);
+  paintLiq(lastEstimate.book || lastEstimate.klines ? lastEstimate : null);
   if (snap.openInterest) {
     paintOi(Number(snap.openInterest.openInterest), latestMark);
   }
@@ -644,4 +700,156 @@ function applyRest(snap) {
 
 function setText(node, text) {
   if (node.textContent !== text) node.textContent = text;
+}
+
+function liqNote() {
+  const bands = LIQ_BUCKETS.map((bucket) => {
+    const distance = (bucketDistance(bucket) * 100).toFixed(1);
+    const share = Math.round(bucket.share * 100);
+    return `${bucket.leverage}倍 ${distance}% / ${share}%`;
+  }).join("，");
+  return `估算，不是币安官方数据。金额 = 可见 500 档盘口里、走到强平距离为止的名义成交，再加上过去最多 15 根 1 分钟 K 线的对面主动成交。杠杆档按 ${bands}（距离是 1/杠杆减 0.4% 维持保证金，占比是假设）。全网账户多空比只用来拆持仓，账户数不等于仓位。盘口外面的价格不编造。`;
+}
+
+function clearEstimates() {
+  lastEstimate = null;
+  paintWick(null);
+  paintLiq(null);
+}
+
+function paintWick(klines) {
+  els.wickNote.textContent = WICK_NOTE;
+  if (!klines) {
+    els.wickCard.className = "dispatch";
+    els.wickKicker.textContent = "K 线没到";
+    els.wickProb.textContent = "—";
+    els.wickSplit.textContent = "连不上 fapi 的 1 分钟 K 线时，这里先空着。";
+    return;
+  }
+  const view = wickOutlook(klines);
+  if (!view.ok) {
+    els.wickCard.className = "dispatch";
+    els.wickKicker.textContent = "样本还不够";
+    els.wickProb.textContent = "—";
+    els.wickSplit.textContent = `现在只有 ${view.sample} 根，至少要 8 根才算占比。`;
+    return;
+  }
+  const up = view.direction === "up";
+  const down = view.direction === "down";
+  els.wickCard.className = up ? "dispatch is-up" : down ? "dispatch is-down" : "dispatch";
+  const word = up ? "向上" : down ? "向下" : "没有明显方向";
+  els.wickKicker.textContent = view.lean === "recent" && view.direction !== "none" ? `${word} · 近 15 分钟` : word;
+  els.wickProb.textContent = `${Math.round(view.probability * 100)}%`;
+  const lean = view.lean === "recent" ? `近 15 根改看${word}，概率按这 ${view.windowBars} 根。` : `按这 ${view.windowBars} 根计算。`;
+  els.wickSplit.textContent = `上影 ${view.up} · 下影 ${view.down} · 共 ${view.sample} 根。${lean}`;
+}
+
+function paintLiq(snap) {
+  els.liqNote.textContent = LIQ_NOTE;
+  const book = snap?.book;
+  const bids = book?.bids;
+  const asks = book?.asks;
+  const bestBid = Number(bids?.[0]?.[0]);
+  const bestAsk = Number(asks?.[0]?.[0]);
+  const mid = bestBid > 0 && bestAsk > 0 ? (bestBid + bestAsk) / 2 : NaN;
+  const flow = takerFlow(snap?.klines, 15);
+  const oiQty = Number(snap?.openInterest?.openInterest);
+  const oiUsd = oiQty > 0 && latestMark > 0 ? oiQty * latestMark : NaN;
+  const longShare = snap?.accounts?.longAccount ?? snap?.accounts?.longShortRatio;
+  const share = snap?.accounts?.longAccount != null ? longShare : ratioToShare(snap?.accounts?.longShortRatio);
+  const view = estimateLiqCapital({
+    mid,
+    bids,
+    asks,
+    oiUsd,
+    longShare: share,
+    flow,
+  });
+  if (!view.ok) {
+    els.liqUp.textContent = "—";
+    els.liqDown.textContent = "—";
+    els.liqUpSub.textContent = "深度快照没到。连不上 fapi 时不算这笔钱。";
+    els.liqDownSub.textContent = "买盘同样空着。20 档实时盘口太浅，不拿来冒充这笔账。";
+    return;
+  }
+  const sameKind = view.up.complete === view.down.complete && (view.up.flow == null) === (view.down.flow == null);
+  const cheaper = !sameKind ? null : view.up.capital === view.down.capital ? null : view.up.capital < view.down.capital ? "up" : "down";
+  paintLiqSide(els.liqUp, els.liqUpSub, view.up, "up", cheaper === "up", flow);
+  paintLiqSide(els.liqDown, els.liqDownSub, view.down, "down", cheaper === "down", flow);
+}
+
+function paintLiqSide(amountNode, subNode, side, direction, cheap, flow) {
+  const headline = side.flow == null ? formatCompactUsd(side.book) : formatCompactUsd(side.capital);
+  amountNode.textContent = cheap ? `${headline} · 更省` : headline;
+  const flowText = side.flow == null
+    ? "15 分钟主动成交还没到，上面只是可见盘口"
+    : `盘口 ${formatCompactUsd(side.book)} + 近 ${flow?.bars || side.flowBars || 15} 分${direction === "up" ? "卖出" : "买入"} ${formatCompactUsd(side.flow)}`;
+  const reached = direction === "up" ? side.reached * 100 : -side.reached * 100;
+  const names = side.buckets.filter((bucket) => bucket.inside).map((bucket) => `${bucket.leverage}倍`);
+  const reach = side.complete ? `已到 25 倍距离 ${formatSignedPct(reached)}` : `盘口只到 ${formatSignedPct(reached)}`;
+  const band = names.length ? `走到 ${names.join("、")}` : "还没走到 100 倍";
+  const oi = side.taggedOi > 0 ? ` · 按假设约 ${formatCompactUsd(side.taggedOi)} 仓` : "";
+  subNode.textContent = `${flowText}。${reach}，${band}${oi}。`;
+}
+
+function ratioToShare(ratio) {
+  const n = Number(ratio);
+  if (!(n > 0)) return null;
+  return n / (1 + n);
+}
+
+async function pullVix() {
+  const gen = ++vixGen;
+  if (vixAbort) vixAbort.abort();
+  const ac = new AbortController();
+  vixAbort = ac;
+  clearTimeout(vixTimer);
+  let delay = 60_000;
+  try {
+    const reading = await fetchVix(fetch, ac.signal);
+    if (gen !== vixGen || ac.signal.aborted) return;
+    if (!reading) delay = 20_000;
+    paintVix(reading);
+  } catch (error) {
+    if (gen !== vixGen || error?.name === "AbortError") return;
+    delay = 20_000;
+    paintVix(null);
+  }
+  if (gen !== vixGen) return;
+  vixTimer = setTimeout(pullVix, delay);
+}
+
+function paintVix(reading) {
+  if (reading) heldVix = reading;
+  const shown = reading || heldVix;
+  const phase = shown ? moonPhaseForVix(shown.value) : null;
+  if (phase) field.setOmen({ illum: phase.illum, fear: phase.fear, ready: true });
+  else field.setOmen(null);
+  els.omenName.textContent = phase ? phase.name : "月相未至";
+  els.omenValue.textContent = shown ? shown.value.toFixed(2) : "—";
+  els.omenTone.textContent = phase ? `${phase.tone} · ${phase.hint}` : "月色未定";
+  for (const item of els.omenScale.querySelectorAll("[data-phase]")) {
+    const on = Boolean(phase && item.dataset.phase === phase.id);
+    item.classList.toggle("is-on", on);
+    if (on) item.setAttribute("aria-current", "true");
+    else item.removeAttribute("aria-current");
+  }
+  if (!shown) {
+    els.omenSource.textContent = "公开报价没读到。雅虎和 Cboe 不给浏览器跨域，r.jina.ai 中转也失败时，月相先空着。";
+    return;
+  }
+  const when = shown.asOf ? ` · ${formatAsOf(shown.asOf)}` : "";
+  const stale = reading ? "" : "刚刷新失败，仍是上一笔。";
+  if (shown.source === "yahoo") {
+    els.omenSource.textContent = `${stale}雅虎公开的 ^VIX ${shown.value.toFixed(2)}${when}。原站跨域读不了，经 r.jina.ai 取回。不是官方图。`;
+    return;
+  }
+  els.omenSource.textContent = `${stale}Cboe 日线收盘 ${shown.value.toFixed(2)}${when}。报价中转失败后改用这份收盘。不是官方图。`;
+}
+
+function formatAsOf(asOf) {
+  if (typeof asOf === "number") return formatClock(asOf);
+  const match = String(asOf).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!match) return String(asOf);
+  return `${match[3]}-${match[1].padStart(2, "0")}-${match[2].padStart(2, "0")}`;
 }

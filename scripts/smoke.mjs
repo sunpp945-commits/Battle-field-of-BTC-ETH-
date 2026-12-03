@@ -69,6 +69,7 @@ const paths = [
   "/js/math.js",
   "/js/binance.js",
   "/js/field.js",
+  "/js/vix.js",
   "/favicon.svg",
   "/README.md",
 ];
@@ -80,9 +81,11 @@ try {
     if (!response.ok) throw new Error(`${item} -> ${response.status}`);
   }
   const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
-  for (const piece of ["藤骨战线", "选择永续", "DOGEUSDT", "大获全胜", 'type="module"', "js/app.js"]) {
+  for (const piece of ["藤骨战线", "选择永续", "大获全胜", "插针", "十五分钟打掉对面", "月相", 'type="module"', "js/app.js"]) {
     if (!html.includes(piece)) throw new Error(`index missing ${piece}`);
   }
+  const math = await (await fetch(`http://127.0.0.1:${port}/js/math.js`)).text();
+  if (!math.includes("DOGEUSDT")) throw new Error("math.js missing DOGEUSDT");
   if (html.includes("fonts.google")) throw new Error("external font host");
   console.log(`smoke ok on ${paths.length} paths`);
 } catch (error) {

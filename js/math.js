@@ -202,12 +202,52 @@ export function wallStrength(bidUsd, askUsd) {
   return { bid: unit(bid), ask: unit(ask) };
 }
 
-export function armyCount(usd, peerUsd) {
-  const mine = usd > 0 ? usd : 0;
-  const peer = peerUsd > 0 ? peerUsd : 0;
-  if (mine <= 0 && peer <= 0) return 3;
-  const top = Math.max(mine, peer, 1);
-  return 3 + Math.round(Math.sqrt(Math.min(1, mine / top)) * 13);
+export function armyCount(usd) {
+  const mine = Number(usd);
+  if (!(mine > 0)) return 4;
+  const steps = Math.sqrt(mine / 8_000);
+  return Math.max(4, Math.min(46, Math.round(4 + steps * 2)));
+}
+
+// One visible book level becomes one unit, and only at its highest tier.
+// Crypto uses these dollar cuts. Equity perps pass the same scale as the fire tiers.
+export const UNIT_RULES = Object.freeze({
+  giantUsd: 80_000,
+  cannonUsd: 200_000,
+  dragonUsd: 500_000,
+  maxGiants: 3,
+  maxCannons: 2,
+  maxDragons: 1,
+});
+
+export function unitThresholds(scale = 1) {
+  const factor = Number(scale);
+  const cut = (n) => {
+    if (!(factor > 0) || factor >= 1) return n;
+    return Math.max(80, Math.round((n * factor) / 10) * 10);
+  };
+  const giantUsd = cut(UNIT_RULES.giantUsd);
+  const cannonUsd = Math.max(giantUsd + 10, cut(UNIT_RULES.cannonUsd));
+  const dragonUsd = Math.max(cannonUsd + 10, cut(UNIT_RULES.dragonUsd));
+  return { giantUsd, cannonUsd, dragonUsd };
+}
+
+export function bookCreatures(levels, thresholds = unitThresholds(1)) {
+  const rows = [];
+  for (const level of levels || []) {
+    const usd = usdNotional(level?.[0], level?.[1]);
+    if (usd > 0) rows.push(usd);
+  }
+  rows.sort((a, b) => b - a);
+  const dragons = [];
+  const cannons = [];
+  const giants = [];
+  for (const usd of rows) {
+    if (usd >= thresholds.dragonUsd && dragons.length < UNIT_RULES.maxDragons) dragons.push(usd);
+    else if (usd >= thresholds.cannonUsd && cannons.length < UNIT_RULES.maxCannons) cannons.push(usd);
+    else if (usd >= thresholds.giantUsd && giants.length < UNIT_RULES.maxGiants) giants.push(usd);
+  }
+  return { giants, cannons, dragons };
 }
 
 export function scaledFireRules(quoteVolume, equity) {
@@ -457,7 +497,7 @@ export function legendLines(rules = RULES) {
   return [
     {
       title: "两边各是谁",
-      text: "左侧绿色多军是主动买入。人数随近 60 秒买入量能增减。城墙厚度是买盘挂单。右侧红色空军是主动卖出，人数和城墙同理。",
+      text: "左侧绿色多军是道士，右侧红色空军是僵尸。人数是近 60 秒这一侧的主动成交，成交越多人越多。后方城楼只是营地，不再代表成交或挂单。",
     },
     {
       title: "量能",
@@ -484,8 +524,28 @@ export function legendLines(rules = RULES) {
       text: `同一方连续占优满 ${hold} 秒，出现大获全胜。中途变成胶着或被对方占优，计时归零。庆祝之后，同一方必须先失去占优，再重新占优并再守满 ${hold} 秒，才会再次大获全胜。`,
     },
     {
+      title: "兵力",
+      text: "近 60 秒主动成交越多，这一侧士兵越多。两边可以同时很多人。安静的时候只留一小队。这不是交易所的持仓人数。",
+    },
+    {
+      title: "巨人、火炮、火龙",
+      text: `可见盘口里的单档挂单。满 ${formatCompactUsd(UNIT_RULES.giantUsd)} 是巨人，满 ${formatCompactUsd(UNIT_RULES.cannonUsd)} 是火炮，满 ${formatCompactUsd(UNIT_RULES.dragonUsd)} 是火龙。道士这边画成符阵巨人、法器火炮、符火龙，僵尸这边画成巨型僵尸、棺材炮、尸火鬼龙。门槛不变。一档只算最高的那一种，每侧最多 ${UNIT_RULES.maxGiants} 巨人、${UNIT_RULES.maxCannons} 门火炮、${UNIT_RULES.maxDragons} 条火龙。买盘在多军，卖盘在空军。股票或 ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。不是币安官方图。`,
+    },
+    {
       title: "不算进胜负的",
       text: "强平来自币安 forceOrder，该侧前排小人会倒下，并留下崩裂环。营地后面淡淡的一层是可见盘口，不触发炸弹、空投或大获全胜。",
+    },
+    {
+      title: "月相",
+      text: "天上的月相对应公开恐慌指数。满月是 15 以下，接着是凸月、弦月、眉月、朔月，40 以上是晦月。数字越高月越缺。不是官方曲线，也不预测涨跌。",
+    },
+    {
+      title: "插针",
+      text: "用最近约 60 根 1 分钟 K 线。影线占满振幅的大半，才算一根插针。概率是这类 K 线的占比，方向是哪一侧更多。不是预测模型，也不是币安指标。",
+    },
+    {
+      title: "十五分钟打掉对面",
+      text: "估算吃掉可见盘口、再盖过过去 15 分钟对面主动成交，要多少名义美元。只统计强平距离落在可见盘口里的高杠杆档。盘口外面的价格不编造。不是币安官方强平图。",
     },
   ];
 }
@@ -743,4 +803,253 @@ export function createBattleEnergy(overrides = {}) {
   }
 
   return { push, tick, snapshot, reset, setRules, rules };
+}
+
+// VIX is drawn as a moon, from full (calm) to dark (fear). The cuts sit on
+// the round numbers people already use for the index. This is not a Cboe chart.
+export const MOON_PHASES = Object.freeze([
+  { id: "full", name: "满月", tone: "晴", hint: "低波动", max: 15, illum: 1 },
+  { id: "gibbous", name: "凸月", tone: "仍亮", hint: "寻常", max: 20, illum: 0.75 },
+  { id: "quarter", name: "弦月", tone: "半阴", hint: "偏高", max: 25, illum: 0.5 },
+  { id: "crescent", name: "眉月", tone: "转缺", hint: "恐惧", max: 30, illum: 0.22 },
+  { id: "new", name: "朔月", tone: "阴", hint: "高恐惧", max: 40, illum: 0.06 },
+  { id: "dark", name: "晦月", tone: "阴晦", hint: "极端恐惧", max: Infinity, illum: 0 },
+]);
+
+export function moonPhaseForVix(vix) {
+  const n = Number(vix);
+  if (!Number.isFinite(n) || n < 0) return null;
+  const index = MOON_PHASES.findIndex((phase) => n < phase.max);
+  const phase = MOON_PHASES[index];
+  if (!phase) return null;
+  return {
+    ...phase,
+    vix: n,
+    index,
+    fear: MOON_PHASES.length <= 1 ? 0 : index / (MOON_PHASES.length - 1),
+  };
+}
+
+// A wick is a 1-minute bar whose dominant shadow is most of the range.
+// "Probability" here is just that kind of bar's share of the lookback.
+export const WICK_RULES = Object.freeze({
+  lookback: 60,
+  recent: 15,
+  wickShare: 0.55,
+  dominance: 1.8,
+  minRangePct: 0.0008,
+  medianFactor: 0.35,
+  minSample: 8,
+});
+
+export function wickOutlook(klines, rules = WICK_RULES) {
+  const rows = normalizeBars(klines).slice(-rules.lookback);
+  if (rows.length < rules.minSample) {
+    return { ok: false, reason: "short", sample: rows.length };
+  }
+  const ranges = rows.map((row) => row.high - row.low).filter((range) => range > 0).sort((a, b) => a - b);
+  const median = ranges.length ? ranges[Math.floor((ranges.length - 1) / 2)] : 0;
+  let up = 0;
+  let down = 0;
+  let recentUp = 0;
+  let recentDown = 0;
+  const recentStart = Math.max(0, rows.length - rules.recent);
+  rows.forEach((row, index) => {
+    const kind = wickKind(row, median, rules);
+    if (!kind) return;
+    const recent = index >= recentStart;
+    if (kind === "up") {
+      up += 1;
+      if (recent) recentUp += 1;
+    } else {
+      down += 1;
+      if (recent) recentDown += 1;
+    }
+  });
+  const sample = rows.length;
+  const recentBars = Math.min(rules.recent, sample);
+  let direction = "none";
+  let probability = Math.max(up, down) / sample;
+  let lean = "hour";
+  let windowBars = sample;
+  if (up > down) direction = "up";
+  else if (down > up) direction = "down";
+  const recentDir = recentUp > recentDown ? "up" : recentDown > recentUp ? "down" : "none";
+  if (recentDir !== "none" && recentDir !== direction && recentUp + recentDown >= 2) {
+    direction = recentDir;
+    probability = (recentDir === "up" ? recentUp : recentDown) / recentBars;
+    lean = "recent";
+    windowBars = recentBars;
+  }
+  if (up === 0 && down === 0) {
+    direction = "none";
+    probability = 0;
+    lean = "hour";
+    windowBars = sample;
+  }
+  return {
+    ok: true,
+    sample,
+    up,
+    down,
+    recentUp,
+    recentDown,
+    recentBars,
+    direction,
+    probability,
+    lean,
+    windowBars,
+  };
+}
+
+function wickKind(row, median, rules) {
+  const range = row.high - row.low;
+  const minRange = Math.max(row.close * rules.minRangePct, median * rules.medianFactor);
+  if (!(range > 0) || range < minRange) return null;
+  const upper = row.high - Math.max(row.open, row.close);
+  const lower = Math.min(row.open, row.close) - row.low;
+  if (upper >= range * rules.wickShare && upper >= lower * rules.dominance) return "up";
+  if (lower >= range * rules.wickShare && lower >= upper * rules.dominance) return "down";
+  return null;
+}
+
+function normalizeBars(klines) {
+  if (!Array.isArray(klines)) return [];
+  const rows = [];
+  for (const item of klines) {
+    const open = Number(Array.isArray(item) ? item[1] : item?.open);
+    const high = Number(Array.isArray(item) ? item[2] : item?.high);
+    const low = Number(Array.isArray(item) ? item[3] : item?.low);
+    const close = Number(Array.isArray(item) ? item[4] : item?.close);
+    if (!(open > 0) || !(high > 0) || !(low > 0) || !(close > 0)) continue;
+    if (high < low) continue;
+    rows.push({ open, high, low, close });
+  }
+  return rows;
+}
+
+// Stylized isolated-margin distances: 1/leverage minus a 0.4% maintenance rate.
+// Shares are an assumption about the hidden leverage mix, not a Binance report.
+export const LIQ_BUCKETS = Object.freeze([
+  { leverage: 100, share: 0.08, mmr: 0.004 },
+  { leverage: 50, share: 0.12, mmr: 0.004 },
+  { leverage: 25, share: 0.2, mmr: 0.004 },
+]);
+
+export function bucketDistance(bucket) {
+  return Math.max(0.002, 1 / bucket.leverage - bucket.mmr);
+}
+
+export function takerFlow(klines, bars = 15) {
+  const rows = Array.isArray(klines) ? klines.slice(-bars) : [];
+  let buy = 0;
+  let sell = 0;
+  let used = 0;
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue;
+    const quote = Number(row[7]);
+    const takerBuy = Number(row[10]);
+    if (!(quote >= 0) || !(takerBuy >= 0)) continue;
+    const bought = Math.min(takerBuy, quote);
+    buy += bought;
+    sell += quote - bought;
+    used += 1;
+  }
+  if (!used) return null;
+  return { buy, sell, bars: used };
+}
+
+export function estimateLiqCapital(input) {
+  const mid = Number(input?.mid);
+  if (!(mid > 0)) return { ok: false, reason: "price" };
+  if (!Array.isArray(input.bids) || !Array.isArray(input.asks) || !input.bids.length || !input.asks.length) {
+    return { ok: false, reason: "book" };
+  }
+  const target = bucketDistance(LIQ_BUCKETS[LIQ_BUCKETS.length - 1]);
+  const longShare = normalizeShare(input.longShare);
+  const oiUsd = Number(input.oiUsd);
+  const oiKnown = oiUsd > 0 && longShare != null;
+  const flow = input.flow || {};
+  const up = liqSide({
+    book: consumeBook(input.asks, mid, 1, target),
+    flow: finiteOrNull(flow.sell),
+    flowBars: flow.bars,
+    oiSide: oiKnown ? oiUsd * (1 - longShare) : null,
+    target,
+  });
+  const down = liqSide({
+    book: consumeBook(input.bids, mid, -1, target),
+    flow: finiteOrNull(flow.buy),
+    flowBars: flow.bars,
+    oiSide: oiKnown ? oiUsd * longShare : null,
+    target,
+  });
+  return { ok: true, target, longShare, up, down };
+}
+
+export function consumeBook(levels, mid, direction, targetDist) {
+  const rows = [];
+  for (const level of levels || []) {
+    const price = Number(level?.[0]);
+    const qty = Number(level?.[1]);
+    if (!(price > 0) || !(qty > 0) || !(mid > 0)) continue;
+    if (direction > 0 && price < mid) continue;
+    if (direction < 0 && price > mid) continue;
+    rows.push({ price, qty, dist: Math.abs(price - mid) / mid });
+  }
+  rows.sort((a, b) => a.dist - b.dist);
+  let notional = 0;
+  let reached = 0;
+  let complete = false;
+  for (const row of rows) {
+    notional += row.price * row.qty;
+    reached = row.dist;
+    if (row.dist + 1e-6 >= targetDist) {
+      complete = true;
+      break;
+    }
+  }
+  return { notional, reached, complete };
+}
+
+function liqSide({ book, flow, flowBars, oiSide, target }) {
+  const buckets = LIQ_BUCKETS.map((bucket) => {
+    const distance = bucketDistance(bucket);
+    const inside = book.reached + 1e-4 >= distance;
+    return {
+      leverage: bucket.leverage,
+      share: bucket.share,
+      distance,
+      inside,
+      oi: oiSide == null ? null : oiSide * bucket.share,
+    };
+  });
+  const tagged = buckets.filter((bucket) => bucket.inside);
+  const flowKnown = flow != null;
+  return {
+    capital: book.notional + (flowKnown ? flow : 0),
+    book: book.notional,
+    flow: flowKnown ? flow : null,
+    flowBars: flowKnown ? Number(flowBars) || null : null,
+    reached: book.reached,
+    complete: book.complete,
+    target,
+    buckets,
+    taggedShare: tagged.reduce((sum, bucket) => sum + bucket.share, 0),
+    taggedOi: oiSide == null ? null : tagged.reduce((sum, bucket) => sum + (bucket.oi || 0), 0),
+    oiSide,
+  };
+}
+
+function finiteOrNull(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function normalizeShare(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  const share = n > 1 ? n / 100 : n;
+  if (share < 0 || share > 1) return null;
+  return share;
 }
