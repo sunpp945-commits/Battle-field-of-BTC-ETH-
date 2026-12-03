@@ -23,6 +23,9 @@ import {
   marketsFromTickers,
   scaledFireRules,
   wallStrength,
+  bookCreatures,
+  unitThresholds,
+  UNIT_RULES,
   parseCoin,
   sharePair,
   shouldSampleDust,
@@ -331,8 +334,11 @@ test("walls follow depth and armies follow energy", () => {
   assert.ok(book.bid.one > book.ask.one);
   assert.ok(book.bid.half > 0);
   assert.ok(wallStrength(book.bid.one, book.ask.one).bid > wallStrength(book.bid.one, book.ask.one).ask);
-  assert.equal(armyCount(0, 0), 3);
+  assert.equal(armyCount(0, 0), 4);
+  assert.ok(armyCount(2_000_000) > armyCount(200_000));
+  assert.ok(armyCount(200_000) > armyCount(20_000));
   assert.ok(armyCount(9_000_000, 1_000_000) > armyCount(1_000_000, 9_000_000));
+  assert.equal(armyCount(50_000_000), 46);
 });
 
 test("stock fire tiers scale and crypto majors stay fixed", () => {
@@ -373,6 +379,29 @@ test("stream urls stay on the futures market and public paths", () => {
   assert.equal(RULES.bombUsd, 250_000);
   assert.equal(RULES.airdropUsd, 1_000_000);
   assert.equal(RULES.shotMinUsd, 15_000);
+});
+
+test("book levels become giants, cannons, and dragons", () => {
+  const gates = unitThresholds(1);
+  assert.equal(gates.giantUsd, UNIT_RULES.giantUsd);
+  assert.equal(gates.cannonUsd, 200_000);
+  assert.equal(gates.dragonUsd, 500_000);
+  const side = bookCreatures([
+    ["100", "800"],
+    ["100", "2500"],
+    ["100", "7000"],
+    ["100", "900"],
+    ["100", "100"],
+  ], gates);
+  assert.deepEqual(side.dragons, [700_000]);
+  assert.deepEqual(side.cannons, [250_000]);
+  assert.deepEqual(side.giants, [90_000, 80_000]);
+  const thin = unitThresholds(0.02);
+  assert.ok(thin.giantUsd < gates.giantUsd);
+  assert.ok(thin.dragonUsd > thin.cannonUsd);
+  const legend = legendLines().map((line) => line.text).join("");
+  assert.match(legend, /火龙/);
+  assert.match(legend, /不再代表成交或挂单/);
 });
 
 test("moon phases follow the fear index from full to dark", () => {

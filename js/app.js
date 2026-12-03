@@ -27,17 +27,18 @@ import {
   streakCopy,
   sumNotional,
   usdNotional,
-  wallStrength,
   moonPhaseForVix,
   wickOutlook,
   takerFlow,
   estimateLiqCapital,
   LIQ_BUCKETS,
   bucketDistance,
+  bookCreatures,
+  unitThresholds,
 } from "./math.js";
 import { createFeed, fetchMarketList, fetchSnapshot } from "./binance.js";
 import { fetchVix } from "./vix.js";
-import { mountField } from "./field.js?v=6";
+import { mountField } from "./field.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 
@@ -141,6 +142,7 @@ const els = {
   liqDown: $("liq-down"),
   liqDownSub: $("liq-down-sub"),
   liqNote: $("liq-note"),
+  unitLegend: $("unit-legend"),
 };
 
 boot();
@@ -149,6 +151,7 @@ function boot() {
   els.note.textContent = barCaption();
   els.wickNote.textContent = WICK_NOTE;
   els.liqNote.textContent = LIQ_NOTE;
+  paintUnitLegend();
   renderLegend();
   renderChips();
   applyMotion();
@@ -343,10 +346,12 @@ function applyFireRules() {
   energy.setRules(fire.overrides);
   if (!equityMode) {
     els.tierNote.textContent = "加密货币用固定分档：炮弹 1.5万，炸弹 25万，空投 100万。占优仍是 58%、合计至少 50万、满 20 秒。";
+    paintUnitLegend();
     return;
   }
   const known = quoteVolume > 0 ? `按 24 小时成交额 ${formatCompactUsd(quoteVolume)} 缩小` : "24 小时成交额还没到，先用较小分档";
   els.tierNote.textContent = `股票/ETF 永续的炮弹、炸弹、空投已${known}。当前炸弹约 ${formatCompactUsd(fire.bombUsd)}，空投约 ${formatCompactUsd(fire.airdropUsd)}。这不是 BTC 的 25万 / 100万。占优比例仍是 58%，满 20 秒。`;
+  paintUnitLegend();
 }
 
 async function loadMarkets() {
@@ -531,16 +536,26 @@ function paintBook(bids, asks) {
   if (!bands) {
     els.book.textContent = "盘口还没有到";
     setText(els.wallMid, "中间价 —");
-    setText(els.wallBid, "多军城墙 —");
-    setText(els.wallAsk, "空军城墙 —");
+    setText(els.wallBid, "多军买盘 —");
+    setText(els.wallAsk, "空军卖盘 —");
+    field.setBeasts(null);
     return;
   }
-  const walls = wallStrength(bands.bid.one, bands.ask.one);
-  field.setWalls(walls);
+  const gates = unitThresholds(equityMode ? scaledFireRules(quoteVolume, true).scale : 1);
+  field.setBeasts({
+    buy: bookCreatures(bids, gates),
+    sell: bookCreatures(asks, gates),
+  });
   setText(els.wallMid, `中间价 ${formatPrice(bands.mid)}`);
-  setText(els.wallBid, `多军 ±0.5% ${formatCompactUsd(bands.bid.half)} · ±1% ${formatCompactUsd(bands.bid.one)}`);
-  setText(els.wallAsk, `空军 ±0.5% ${formatCompactUsd(bands.ask.half)} · ±1% ${formatCompactUsd(bands.ask.one)}`);
-  els.book.textContent = "城墙按距中间价 1% 内的挂单名义金额变厚，不触发炸弹或大获全胜。";
+  setText(els.wallBid, `多军买盘 ±0.5% ${formatCompactUsd(bands.bid.half)} · ±1% ${formatCompactUsd(bands.bid.one)}`);
+  setText(els.wallAsk, `空军卖盘 ±0.5% ${formatCompactUsd(bands.ask.half)} · ±1% ${formatCompactUsd(bands.ask.one)}`);
+  els.book.textContent = "人数是近 60 秒主动成交。单档大挂单才画成巨人、火炮或火龙。城墙不再变厚，也不触发炸弹或大获全胜。";
+}
+
+function paintUnitLegend() {
+  const gates = unitThresholds(equityMode ? scaledFireRules(quoteVolume, true).scale : 1);
+  const equity = equityMode ? "股票/ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。" : "加密货币用固定门槛。";
+  els.unitLegend.textContent = `兵力是近 60 秒主动成交，人越多这一侧成交越多。城墙只是营地，不再随成交或挂单变厚。巨人 ≥ ${formatCompactUsd(gates.giantUsd)}，火炮 ≥ ${formatCompactUsd(gates.cannonUsd)}，火龙 ≥ ${formatCompactUsd(gates.dragonUsd)}，按单档挂单，买盘在多军、卖盘在空军。${equity}不是币安官方图。`;
 }
 
 function showVictory(side) {

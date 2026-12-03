@@ -13,7 +13,8 @@ export function mountField(canvas) {
   let asks = [];
   let buyShare = 0.5;
   let walls = { bid: 0.34, ask: 0.34 };
-  let army = { buy: 8, sell: 8 };
+  let army = { buy: 6, sell: 6 };
+  let beasts = emptyBeasts();
   let reduced = false;
   let width = 0;
   let height = 0;
@@ -69,6 +70,7 @@ export function mountField(canvas) {
       impacts,
       walls,
       army,
+      beasts,
       omen,
     };
     const heavy = effects.some((effect) => effect.type === "bomb" || effect.type === "liq" || effect.type === "airdrop");
@@ -129,8 +131,14 @@ export function mountField(canvas) {
     setArmy(next) {
       if (!next) return;
       army = {
-        buy: clamp(Math.round(Number(next.buy) || 3), 2, 16),
-        sell: clamp(Math.round(Number(next.sell) || 3), 2, 16),
+        buy: clamp(Math.round(Number(next.buy) || 4), 4, 46),
+        sell: clamp(Math.round(Number(next.sell) || 4), 4, 46),
+      };
+    },
+    setBeasts(next) {
+      beasts = {
+        buy: normalizeBeasts(next?.buy),
+        sell: normalizeBeasts(next?.sell),
       };
     },
     setReduced(next) {
@@ -197,7 +205,8 @@ export function mountField(canvas) {
       asks = [];
       buyShare = 0.5;
       walls = { bid: 0.34, ask: 0.34 };
-      army = { buy: 8, sell: 8 };
+      army = { buy: 6, sell: 6 };
+      beasts = emptyBeasts();
       celebrateSide = null;
       celebrateUntil = 0;
     },
@@ -212,36 +221,36 @@ function drawBackdrop(ctx, scene) {
   const { w, h, front, omen, now, reduced } = scene;
   const fear = omen?.ready ? omen.fear : 0.15;
   const sky = ctx.createLinearGradient(0, 0, 0, h * 0.42);
-  sky.addColorStop(0, mixHex("#10141c", "#2a1216", fear));
-  sky.addColorStop(0.45, mixHex("#3a2a38", "#5a261c", fear * 0.65));
-  sky.addColorStop(1, mixHex("#8a4a32", "#6a2a22", fear * 0.35));
+  sky.addColorStop(0, mixHex("#2a3f68", "#4a2848", fear * 0.55));
+  sky.addColorStop(0.48, mixHex("#d4895a", "#b85a48", fear * 0.45));
+  sky.addColorStop(1, mixHex("#f2c48a", "#e08a62", fear * 0.25));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
   drawStars(ctx, scene);
   drawClouds(ctx, scene);
   drawMoonDisc(ctx, scene);
-  drawRidge(ctx, 0, w * 0.52, h * 0.34, h * 0.27, "#2c3a2c", "#1a261c");
-  drawRidge(ctx, w * 0.46, w, h * 0.35, h * 0.28, "#3a2c28", "#241816");
-  drawRidge(ctx, 0, w * 0.58, h * 0.4, h * 0.33, "#3d4a34", "#243028");
-  drawRidge(ctx, w * 0.42, w, h * 0.41, h * 0.33, "#4a382c", "#2a1c18");
+  drawRidge(ctx, 0, w * 0.52, h * 0.34, h * 0.27, "#3e7a52", "#24563a");
+  drawRidge(ctx, w * 0.46, w, h * 0.35, h * 0.28, "#a24a40", "#6a2e2c");
+  drawRidge(ctx, 0, w * 0.58, h * 0.4, h * 0.33, "#4e8a58", "#2d6244");
+  drawRidge(ctx, w * 0.42, w, h * 0.41, h * 0.33, "#c45a48", "#7a342e");
   drawDistantHost(ctx, scene);
   const dirt = ctx.createLinearGradient(0, h * 0.36, 0, h);
-  dirt.addColorStop(0, "#66724a");
-  dirt.addColorStop(0.28, "#4e4636");
-  dirt.addColorStop(0.7, "#3a3228");
-  dirt.addColorStop(1, "#1c1814");
+  dirt.addColorStop(0, "#8ea35a");
+  dirt.addColorStop(0.28, "#c4a06a");
+  dirt.addColorStop(0.62, "#8a6244");
+  dirt.addColorStop(1, "#3a2c22");
   ctx.fillStyle = dirt;
   ctx.fillRect(0, h * 0.36, w, h);
-  ctx.fillStyle = "rgba(46, 110, 70, 0.3)";
+  ctx.fillStyle = "rgba(64, 190, 110, 0.2)";
   ctx.fillRect(0, h * 0.36, front, h);
-  ctx.fillStyle = "rgba(120, 36, 32, 0.24)";
+  ctx.fillStyle = "rgba(220, 72, 52, 0.16)";
   ctx.fillRect(front, h * 0.36, w - front, h);
   drawFurrows(ctx, scene);
-  ctx.fillStyle = "rgba(20, 14, 10, 0.5)";
+  ctx.fillStyle = "rgba(90, 48, 28, 0.28)";
   ctx.beginPath();
   ctx.ellipse(front, h * 0.74, w * 0.1, h * 0.2, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "rgba(230, 190, 130, 0.28)";
+  ctx.strokeStyle = "rgba(255, 220, 150, 0.55)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(0, h * 0.365);
@@ -266,7 +275,7 @@ function drawStars(ctx, scene) {
 function drawClouds(ctx, scene) {
   const { w, h, now, reduced } = scene;
   const drift = reduced ? 20 : (now / 90) % (w + 260);
-  ctx.fillStyle = "rgba(255, 228, 200, 0.06)";
+  ctx.fillStyle = "rgba(255, 236, 210, 0.16)";
   for (let i = 0; i < 5; i += 1) {
     const x = ((i * 240 + 40 - drift) % (w + 280) + (w + 280)) % (w + 280) - 140;
     const y = h * (0.05 + (i % 3) * 0.045);
@@ -347,9 +356,11 @@ function drawDistantHost(ctx, scene) {
   const { w, h, scale } = scene;
   for (const side of ["buy", "sell"]) {
     const buy = side === "buy";
-    for (let i = 0; i < 72; i += 1) {
-      const col = i % 18;
-      const row = Math.floor(i / 18);
+    const troops = buy ? scene.army?.buy ?? 4 : scene.army?.sell ?? 4;
+    const count = clamp(4 + Math.round(troops / 3), 4, 18);
+    for (let i = 0; i < count; i += 1) {
+      const col = i % 9;
+      const row = Math.floor(i / 9);
       const x = buy ? w * (0.02 + col * 0.026) : w * (0.98 - col * 0.026);
       const y = h * (0.29 + row * 0.02) + hash(i + (buy ? 4 : 80)) * 6;
       const spear = (16 + row * 6 + hash(i + 2) * 10) * scale;
@@ -532,18 +543,18 @@ function drawAtmosphere(ctx, scene) {
   ctx.fillStyle = moon;
   ctx.fillRect(0, 0, w, h);
   const left = ctx.createRadialGradient(w * 0.12, h * 0.72, 8, w * 0.12, h * 0.72, w * 0.28);
-  left.addColorStop(0, "rgba(120, 190, 110, 0.13)");
+  left.addColorStop(0, "rgba(120, 230, 150, 0.22)");
   left.addColorStop(1, "rgba(120, 190, 110, 0)");
   ctx.fillStyle = left;
   ctx.fillRect(0, h * 0.4, front, h);
   const right = ctx.createRadialGradient(w * 0.88, h * 0.72, 8, w * 0.88, h * 0.72, w * 0.28);
-  right.addColorStop(0, `rgba(190, 70, 40, ${0.1 + fear * 0.08})`);
+  right.addColorStop(0, `rgba(255, 90, 60, ${0.14 + fear * 0.06})`);
   right.addColorStop(1, "rgba(190, 70, 40, 0)");
   ctx.fillStyle = right;
   ctx.fillRect(front, h * 0.4, w, h);
   const vig = ctx.createRadialGradient(w * 0.5, h * 0.55, h * 0.2, w * 0.5, h * 0.6, w * 0.72);
   vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(0,0,0,0.32)");
+  vig.addColorStop(1, "rgba(20, 16, 28, 0.16)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 }
@@ -743,12 +754,10 @@ function buyShield(buy) {
 
 function drawWalls(ctx, scene) {
   const { w, h, scale } = scene;
-  const bid = scene.walls?.bid ?? 0.34;
-  const ask = scene.walls?.ask ?? 0.34;
-  drawCourse(w * 0.125, bid, true);
-  drawCourse(w * 0.875, ask, false);
-  function drawCourse(anchor, strength, buy) {
-    const thick = (18 + strength * 62) * scale;
+  drawCourse(w * 0.11, true);
+  drawCourse(w * 0.89, false);
+  function drawCourse(anchor, buy) {
+    const thick = 26 * scale;
     const top = h * 0.4;
     const courses = 8;
     const step = (h * 0.46) / courses;
@@ -781,10 +790,7 @@ function drawWalls(ctx, scene) {
 function drawCrowd(ctx, scene) {
   const { h, now, reduced, scale } = scene;
   const lanes = LANES.length;
-  for (const side of ["buy", "sell"]) {
-    drawGarrison(ctx, scene, side);
-    drawFormation(ctx, scene, side);
-  }
+  for (const side of ["buy", "sell"]) drawDragons(ctx, scene, side);
   for (const side of ["buy", "sell"]) {
     const count = side === "buy" ? scene.army?.buy ?? 8 : scene.army?.sell ?? 8;
     const slots = [];
@@ -803,56 +809,171 @@ function drawCrowd(ctx, scene) {
       const dir = side === "buy" ? 1 : -1;
       const poseBase = poseFor(scene, side, slot.lane, kind, frontRank ? 2 : slot.rank);
       const pose = poseBase === "idle" && kind === "melee" && !reduced && Math.sin(now / 240 + slot.lane) > 0.05 ? "aim" : poseBase;
+      const bulk = count > 28 ? 0.72 : count > 14 ? 0.9 : 1.05;
       drawPerson(ctx, clashX(scene, side, slot.rank, maxRank + 1) + dir * (lunge + surge), foot, {
         side,
         kind,
-        scale: scale * (kind === "melee" ? 1.16 : 0.98),
+        scale: scale * bulk * (kind === "melee" ? 1.08 : 0.92),
         phase: now / 130 + slot.lane + slot.rank,
         pose,
         reduced,
       });
     }
+    drawGiants(ctx, scene, side);
+    drawCannons(ctx, scene, side);
   }
 }
 
-function drawFormation(ctx, scene, side) {
-  const { w, h, scale, now, reduced, front } = scene;
+function emptyBeasts() {
+  return {
+    buy: { giants: [], cannons: [], dragons: [] },
+    sell: { giants: [], cannons: [], dragons: [] },
+  };
+}
+
+function normalizeBeasts(pack) {
+  const take = (list, max) => (Array.isArray(list) ? list.filter((n) => n > 0).slice(0, max) : []);
+  return {
+    giants: take(pack?.giants, 3),
+    cannons: take(pack?.cannons, 2),
+    dragons: take(pack?.dragons, 1),
+  };
+}
+
+function drawDragons(ctx, scene, side) {
+  const pack = side === "buy" ? scene.beasts?.buy : scene.beasts?.sell;
+  if (!pack?.dragons?.length) return;
   const buy = side === "buy";
-  for (let rank = 0; rank < 4; rank += 1) {
-    for (let file = 0; file < 5; file += 1) {
-      const foot = h * (0.44 + ((file + (rank % 2) * 0.35) / 5) * 0.42);
-      const raw = buy ? w * 0.2 + rank * 16 * scale : w * 0.8 - rank * 16 * scale;
-      const limit = buy ? front - 46 * scale : front + 46 * scale;
-      const x = buy ? Math.min(raw, limit) : Math.max(raw, limit);
-      drawPerson(ctx, x + (file - 2) * 2, foot, {
-        side,
-        kind: rank === 0 ? "shield" : file % 2 ? "archer" : "melee",
-        scale: scale * (0.78 - rank * 0.05),
-        phase: now / 300 + file,
-        pose: "idle",
-        reduced,
-      });
+  const { w, h, scale, now, reduced } = scene;
+  const x = buy ? w * 0.24 : w * 0.76;
+  const y = h * 0.22;
+  const s = scale;
+  const flap = reduced ? 0 : Math.sin(now / 280) * 6 * s;
+  ctx.save();
+  ctx.translate(x, y);
+  const face = buy ? 1 : -1;
+  ctx.fillStyle = buy ? "#2f8f56" : "#d4533c";
+  ctx.beginPath();
+  ctx.ellipse(-face * 10 * s, 8 * s, 16 * s, 7 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(face * 8 * s, 2 * s, 12 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = buy ? "#7dffc0" : "#ffb199";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-face * 18 * s, -16 * s + flap);
+  ctx.lineTo(-face * 4 * s, 4 * s);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(face * 6 * s, 0);
+  ctx.lineTo(face * 22 * s, -14 * s - flap);
+  ctx.lineTo(face * 10 * s, 6 * s);
+  ctx.fill();
+  ctx.fillStyle = buy ? "#e7ffc4" : "#ffe0d2";
+  ctx.beginPath();
+  ctx.ellipse(face * 22 * s, -2 * s, 8 * s, 5 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#1a120e";
+  ctx.fillRect(face * 24 * s, -4 * s, 2 * s, 2 * s);
+  ctx.fillStyle = buy ? "rgba(255, 214, 90, 0.85)" : "rgba(255, 120, 60, 0.9)";
+  ctx.beginPath();
+  ctx.moveTo(face * 30 * s, -2 * s);
+  ctx.lineTo(face * 52 * s, -8 * s);
+  ctx.lineTo(face * 46 * s, 4 * s);
+  ctx.lineTo(face * 30 * s, 3 * s);
+  ctx.fill();
+  ctx.restore();
+  paintLabel(ctx, "火龙", x, y - 28 * s);
+}
+
+function drawGiants(ctx, scene, side) {
+  const pack = side === "buy" ? scene.beasts?.buy : scene.beasts?.sell;
+  const list = pack?.giants || [];
+  if (!list.length) return;
+  const buy = side === "buy";
+  const { w, h, scale, now, reduced } = scene;
+  list.forEach((usd, index) => {
+    const foot = h * (0.48 + index * 0.14);
+    const x = buy ? w * 0.2 : w * 0.8;
+    const s = scale * 2.05;
+    const face = buy ? 1 : -1;
+    ctx.save();
+    ctx.translate(x, foot);
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 14 * scale, 4 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = buy ? "#146b45" : "#a33b32";
+    ctx.fillRect(-10 * s, -28 * s, 20 * s, 26 * s);
+    ctx.fillStyle = buy ? "#3dbe72" : "#ff6d55";
+    ctx.fillRect(-8 * s, -34 * s, 16 * s, 10 * s);
+    ctx.fillStyle = "#f3e0c4";
+    ctx.beginPath();
+    ctx.arc(0, -40 * s, 7 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = buy ? "#e7ffb0" : "#ffd0c0";
+    ctx.beginPath();
+    ctx.moveTo(-6 * s, -46 * s);
+    ctx.lineTo(0, -56 * s);
+    ctx.lineTo(6 * s, -46 * s);
+    ctx.fill();
+    ctx.strokeStyle = "#f6e2b0";
+    ctx.lineWidth = 3 * scale;
+    ctx.beginPath();
+    ctx.moveTo(face * 8 * s, -24 * s);
+    ctx.lineTo(face * 16 * s, -8 * s + (reduced ? 0 : Math.sin(now / 200 + index) * 3));
+    ctx.stroke();
+    ctx.fillStyle = "#6b5438";
+    ctx.beginPath();
+    ctx.arc(face * 16 * s, -6 * s, 4 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    paintLabel(ctx, "巨人", x, foot - 58 * s);
+    void usd;
+  });
+}
+
+function drawCannons(ctx, scene, side) {
+  const pack = side === "buy" ? scene.beasts?.buy : scene.beasts?.sell;
+  const list = pack?.cannons || [];
+  if (!list.length) return;
+  const buy = side === "buy";
+  const { w, h, scale, now, reduced } = scene;
+  list.forEach((usd, index) => {
+    const x = buy ? w * 0.15 : w * 0.85;
+    const y = h * (0.62 + index * 0.16);
+    const s = scale;
+    const face = buy ? 1 : -1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#3a2a1c";
+    ctx.beginPath();
+    ctx.arc(-8 * s, 4 * s, 5 * s, 0, Math.PI * 2);
+    ctx.arc(8 * s, 4 * s, 5 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#e6d2a8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-10 * s, 0);
+    ctx.lineTo(10 * s, 0);
+    ctx.stroke();
+    ctx.fillStyle = buy ? "#1f6b48" : "#a13a30";
+    ctx.save();
+    ctx.rotate(face * -0.35);
+    roundRect(ctx, 0, -4 * s, 22 * s, 7 * s, 2 * s);
+    ctx.fill();
+    ctx.fillStyle = "#f4e2bc";
+    ctx.fillRect(18 * s, -3 * s, 5 * s, 5 * s);
+    ctx.restore();
+    if (!reduced && Math.sin(now / 180 + index) > 0.65) {
+      ctx.fillStyle = "rgba(255, 210, 90, 0.85)";
+      ctx.beginPath();
+      ctx.arc(face * 22 * s, -8 * s, 4 * s, 0, Math.PI * 2);
+      ctx.fill();
     }
-  }
-}
-
-function drawGarrison(ctx, scene, side) {
-  const { h, w, scale, now, reduced } = scene;
-  const buy = side === "buy";
-  for (let i = 0; i < 12; i += 1) {
-    const lane = i % LANES.length;
-    const rank = Math.floor(i / LANES.length);
-    const foot = h * LANES[lane] + (lane % 2 ? 3 : -2);
-    const x = buy ? w * (0.03 + rank * 0.03) + lane * 3 : w * (0.97 - rank * 0.03) - lane * 3;
-    drawPerson(ctx, x, foot, {
-      side,
-      kind: rank % 2 === 0 ? "shield" : "melee",
-      scale: scale * 0.58,
-      phase: now / 260 + lane,
-      pose: "idle",
-      reduced,
-    });
-  }
+    ctx.restore();
+    paintLabel(ctx, "火炮", x, y - 22 * s);
+    void usd;
+  });
 }
 
 function clashX(scene, side, rank, ranks) {
@@ -963,21 +1084,21 @@ function drawPerson(ctx, x, footY, options) {
   ctx.lineTo(2.2 * s - step * 5 * s, 0);
   ctx.stroke();
 
-  ctx.fillStyle = buy ? "#1d4a30" : "#6a241e";
+  ctx.fillStyle = buy ? "#1c7a48" : "#c44738";
   ctx.beginPath();
   ctx.moveTo(-8 * s, -18 * s);
   ctx.lineTo(8 * s, -18 * s);
   ctx.lineTo(5 * s, -4 * s);
   ctx.lineTo(-5 * s, -4 * s);
   ctx.fill();
-  ctx.fillStyle = buy ? "#2f7a45" : "#b13a2e";
+  ctx.fillStyle = buy ? "#3dce78" : "#ff6a52";
   roundRect(ctx, -6 * s, -22 * s, 12 * s, 14 * s, 3 * s);
   ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.45)";
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  ctx.fillStyle = buy ? "#234e32" : "#4e1c22";
+  ctx.fillStyle = buy ? "#f2d48a" : "#f0b8a4";
   ctx.beginPath();
   ctx.arc(0, -31 * s, 6.6 * s, 0, Math.PI * 2);
   ctx.fill();
@@ -987,7 +1108,7 @@ function drawPerson(ctx, x, footY, options) {
   ctx.lineTo(0, -42 * s);
   ctx.lineTo(3 * s, -36 * s);
   ctx.fill();
-  ctx.fillStyle = buy ? "#1d4a30" : "#6a241e";
+  ctx.fillStyle = buy ? "#1c7a48" : "#c44738";
   ctx.fillRect(-7 * s, -24 * s, 4 * s, 3 * s);
   ctx.fillRect(3 * s, -24 * s, 4 * s, 3 * s);
   ctx.fillStyle = "#e7c8a4";

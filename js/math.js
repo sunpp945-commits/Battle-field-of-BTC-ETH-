@@ -202,12 +202,52 @@ export function wallStrength(bidUsd, askUsd) {
   return { bid: unit(bid), ask: unit(ask) };
 }
 
-export function armyCount(usd, peerUsd) {
-  const mine = usd > 0 ? usd : 0;
-  const peer = peerUsd > 0 ? peerUsd : 0;
-  if (mine <= 0 && peer <= 0) return 3;
-  const top = Math.max(mine, peer, 1);
-  return 3 + Math.round(Math.sqrt(Math.min(1, mine / top)) * 13);
+export function armyCount(usd) {
+  const mine = Number(usd);
+  if (!(mine > 0)) return 4;
+  const steps = Math.sqrt(mine / 8_000);
+  return Math.max(4, Math.min(46, Math.round(4 + steps * 2)));
+}
+
+// One visible book level becomes one unit, and only at its highest tier.
+// Crypto uses these dollar cuts. Equity perps pass the same scale as the fire tiers.
+export const UNIT_RULES = Object.freeze({
+  giantUsd: 80_000,
+  cannonUsd: 200_000,
+  dragonUsd: 500_000,
+  maxGiants: 3,
+  maxCannons: 2,
+  maxDragons: 1,
+});
+
+export function unitThresholds(scale = 1) {
+  const factor = Number(scale);
+  const cut = (n) => {
+    if (!(factor > 0) || factor >= 1) return n;
+    return Math.max(80, Math.round((n * factor) / 10) * 10);
+  };
+  const giantUsd = cut(UNIT_RULES.giantUsd);
+  const cannonUsd = Math.max(giantUsd + 10, cut(UNIT_RULES.cannonUsd));
+  const dragonUsd = Math.max(cannonUsd + 10, cut(UNIT_RULES.dragonUsd));
+  return { giantUsd, cannonUsd, dragonUsd };
+}
+
+export function bookCreatures(levels, thresholds = unitThresholds(1)) {
+  const rows = [];
+  for (const level of levels || []) {
+    const usd = usdNotional(level?.[0], level?.[1]);
+    if (usd > 0) rows.push(usd);
+  }
+  rows.sort((a, b) => b - a);
+  const dragons = [];
+  const cannons = [];
+  const giants = [];
+  for (const usd of rows) {
+    if (usd >= thresholds.dragonUsd && dragons.length < UNIT_RULES.maxDragons) dragons.push(usd);
+    else if (usd >= thresholds.cannonUsd && cannons.length < UNIT_RULES.maxCannons) cannons.push(usd);
+    else if (usd >= thresholds.giantUsd && giants.length < UNIT_RULES.maxGiants) giants.push(usd);
+  }
+  return { giants, cannons, dragons };
 }
 
 export function scaledFireRules(quoteVolume, equity) {
@@ -457,7 +497,7 @@ export function legendLines(rules = RULES) {
   return [
     {
       title: "两边各是谁",
-      text: "左侧绿色多军是主动买入。前排人数随近 60 秒买入量能增减。城墙厚度是买盘挂单。右侧红色空军是主动卖出，人数和城墙同理。后方枪林、塔楼和投石机是布景，不随这 60 秒增减。",
+      text: "左侧绿色多军是主动买入，右侧红色空军是主动卖出。人数是近 60 秒这一侧的主动成交，成交越多人越多。城墙只是营地，厚度不再代表成交或挂单。",
     },
     {
       title: "量能",
@@ -482,6 +522,14 @@ export function legendLines(rules = RULES) {
     {
       title: "大获全胜",
       text: `同一方连续占优满 ${hold} 秒，出现大获全胜。中途变成胶着或被对方占优，计时归零。庆祝之后，同一方必须先失去占优，再重新占优并再守满 ${hold} 秒，才会再次大获全胜。`,
+    },
+    {
+      title: "兵力",
+      text: "近 60 秒主动成交越多，这一侧士兵越多。两边可以同时很多人。安静的时候只留一小队。这不是交易所的持仓人数。",
+    },
+    {
+      title: "巨人、火炮、火龙",
+      text: `可见盘口里的单档挂单。满 ${formatCompactUsd(UNIT_RULES.giantUsd)} 是巨人，满 ${formatCompactUsd(UNIT_RULES.cannonUsd)} 是火炮，满 ${formatCompactUsd(UNIT_RULES.dragonUsd)} 是火龙。一档只算最高的那一种，每侧最多 ${UNIT_RULES.maxGiants} 巨人、${UNIT_RULES.maxCannons} 门火炮、${UNIT_RULES.maxDragons} 条火龙。买盘在多军，卖盘在空军。股票或 ETF 永续按 24 小时成交额缩小这些门槛，和炮弹同一比例。不是币安官方图。`,
     },
     {
       title: "不算进胜负的",

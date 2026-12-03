@@ -7,7 +7,7 @@
   <meta name="description" content="藤骨战线：在浏览器里看币安 USDT 永续合约的主动买卖量能。无声，无账号。">
   <title>藤骨战线 · 币安永续多空</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/site.css?v=6">
+  <link rel="stylesheet" href="css/site.css?v=7">
 </head>
 <body>
   <a class="skip" href="#field">跳到战线</a>
@@ -98,10 +98,10 @@
         <p class="sub">主动买入对主动卖出的名义金额，由本页计算。</p>
       </article>
       <article class="panel">
-        <h2>挂单 / 城墙</h2>
+        <h2>挂单</h2>
         <p id="wall-mid" class="sub">中间价 —</p>
-        <p id="wall-bid" class="sub">多军城墙 —</p>
-        <p id="wall-ask" class="sub">空军城墙 —</p>
+        <p id="wall-bid" class="sub">多军买盘 —</p>
+        <p id="wall-ask" class="sub">空军卖盘 —</p>
         <p class="sub">可见档位里，距中间价 0.5% 和 1% 以内的挂单。</p>
       </article>
       <article class="panel" aria-label="大单战报">
@@ -156,6 +156,7 @@
           <p id="victory-sub" class="victory-sub"></p>
         </div>
       </div>
+      <p id="unit-legend" class="unit-legend">兵力是近 60 秒主动成交。城墙只是营地。巨人、火炮、火龙按单档挂单画，不是交易所图。</p>
       <div class="dispatches">
         <article id="wick-card" class="dispatch" aria-labelledby="wick-title">
           <h2 id="wick-title">插针</h2>
@@ -214,6 +215,6 @@
     </div>
   </div>
   <noscript>需要启用 JavaScript。页面不会向本站发送数据，只在你的浏览器里连接币安公开行情。</noscript>
-  <script type="module" src="js/app.js?v=6"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>
