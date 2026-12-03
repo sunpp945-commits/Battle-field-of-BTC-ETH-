@@ -30,8 +30,15 @@ import {
   sumNotional,
   usdNotional,
   visualsForPrint,
+  moonPhaseForVix,
+  wickOutlook,
+  takerFlow,
+  estimateLiqCapital,
+  bucketDistance,
+  LIQ_BUCKETS,
 } from "../js/math.js";
 import { depthStreamUrls, marketSplitUrls, marketStreamUrl, restUrls } from "../js/binance.js";
+import { fetchVix, parseCboeVix, parseYahooVix } from "../js/vix.js";
 
 test("notional and aggressor side", () => {
   assert.equal(usdNotional("100", "2.5"), 250);
@@ -360,7 +367,126 @@ test("stream urls stay on the futures market and public paths", () => {
   assert.match(rest.openInterest, /openInterest\?symbol=BTCUSDT/);
   assert.match(rest.accounts, /globalLongShortAccountRatio/);
   assert.match(rest.taker, /takerlongshortRatio/);
+  assert.match(rest.klines, /klines\?symbol=BTCUSDT&interval=1m&limit=60/);
+  assert.match(rest.book, /depth\?symbol=BTCUSDT&limit=500/);
   assert.equal(RULES.victoryHoldMs, 20_000);
   assert.equal(RULES.bombUsd, 250_000);
   assert.equal(RULES.airdropUsd, 1_000_000);
+  assert.equal(RULES.shotMinUsd, 15_000);
+});
+
+test("moon phases follow the fear index from full to dark", () => {
+  assert.equal(moonPhaseForVix(14.99).id, "full");
+  assert.equal(moonPhaseForVix(15).id, "gibbous");
+  assert.equal(moonPhaseForVix(19.99).name, "凸月");
+  assert.equal(moonPhaseForVix(20).id, "quarter");
+  assert.equal(moonPhaseForVix(25).id, "crescent");
+  assert.equal(moonPhaseForVix(30).id, "new");
+  assert.equal(moonPhaseForVix(39.99).id, "new");
+  assert.equal(moonPhaseForVix(40).id, "dark");
+  assert.equal(moonPhaseForVix(80).illum, 0);
+  assert.equal(moonPhaseForVix(-1), null);
+  assert.equal(moonPhaseForVix("nope"), null);
+  assert.ok(moonPhaseForVix(12).illum > moonPhaseForVix(22).illum);
+  assert.ok(moonPhaseForVix(22).illum > moonPhaseForVix(33).illum);
+});
+
+test("wick share is a count over recent one-minute bars", () => {
+  const body = () => [0, 100, 100.3, 99.8, 100.1];
+  const upper = () => [0, 100, 102, 99.9, 100.2];
+  const lower = () => [0, 100, 100.1, 98, 99.8];
+  const rows = [];
+  for (let i = 0; i < 45; i += 1) rows.push(i < 12 ? upper() : body());
+  for (let i = 0; i < 15; i += 1) rows.push(i < 4 ? lower() : body());
+  const flipped = wickOutlook(rows);
+  assert.equal(flipped.ok, true);
+  assert.equal(flipped.up, 12);
+  assert.equal(flipped.down, 4);
+  assert.equal(flipped.direction, "down");
+  assert.equal(flipped.lean, "recent");
+  assert.equal(flipped.probability, 4 / 15);
+
+  const steady = rows.slice(0, 45).concat(Array.from({ length: 15 }, () => body()));
+  const hour = wickOutlook(steady);
+  assert.equal(hour.direction, "up");
+  assert.equal(hour.lean, "hour");
+  assert.equal(hour.probability, 12 / 60);
+  assert.equal(wickOutlook([upper()]).ok, false);
+  const dust = Array.from({ length: 20 }, () => [0, 100, 100.02, 99.99, 100.01]);
+  assert.equal(wickOutlook(dust).up, 0);
+  assert.equal(wickOutlook(dust).down, 0);
+});
+
+test("liquidation capital only spends visible book plus known flow", () => {
+  assert.equal(Number(bucketDistance(LIQ_BUCKETS[0]).toFixed(3)), 0.006);
+  assert.equal(Number(bucketDistance(LIQ_BUCKETS[1]).toFixed(3)), 0.016);
+  assert.equal(Number(bucketDistance(LIQ_BUCKETS[2]).toFixed(3)), 0.036);
+  const full = estimateLiqCapital({
+    mid: 100,
+    asks: [["100.6", "1"], ["101.6", "1"], ["103.6", "1"], ["110", "10"]],
+    bids: [["99.4", "1"], ["98.4", "1"], ["96.4", "1"], ["90", "10"]],
+    oiUsd: 10_000_000,
+    longShare: 0.6,
+    flow: { buy: 500, sell: 1000, bars: 15 },
+  });
+  assert.equal(full.ok, true);
+  assert.equal(full.up.complete, true);
+  assert.equal(Number(full.up.book.toFixed(1)), 305.8);
+  assert.equal(full.up.capital, full.up.book + 1000);
+  assert.equal(full.up.buckets.filter((bucket) => bucket.inside).length, 3);
+  assert.equal(full.down.oiSide, 6_000_000);
+  assert.ok(full.up.capital < full.down.capital || full.down.book !== full.up.book);
+  const thin = estimateLiqCapital({
+    mid: 100,
+    asks: [["100.6", "1"], ["101", "1"]],
+    bids: [["99", "2"]],
+    oiUsd: 10_000_000,
+    longShare: "60",
+    flow: { sell: 10, buy: 10, bars: 15 },
+  });
+  assert.equal(thin.up.complete, false);
+  assert.deepEqual(
+    thin.up.buckets.filter((bucket) => bucket.inside).map((bucket) => bucket.leverage),
+    [100],
+  );
+  assert.equal(thin.up.book, 100.6 + 101);
+  assert.ok(Math.abs(thin.up.taggedOi - 10_000_000 * 0.4 * 0.08) < 1);
+  assert.equal(estimateLiqCapital({ mid: 100, bids: [], asks: [["101", "1"]] }).ok, false);
+  const kline = [0, 1, 1, 1, 1, 0, 0, 1000, 0, 0, 400, 0];
+  assert.deepEqual(takerFlow([kline, kline], 15), { buy: 800, sell: 1200, bars: 2 });
+});
+
+test("vix parsers and relay order", async () => {
+  const wrapped = 'Title:\n\nMarkdown Content:\n{"chart":{"result":[{"meta":{"regularMarketPrice":20.71,"regularMarketTime":1796298571}}]}}';
+  const yahoo = parseYahooVix(wrapped);
+  assert.equal(yahoo.value, 20.71);
+  assert.equal(yahoo.source, "yahoo");
+  assert.equal(yahoo.asOf, 1796298571000);
+  assert.equal(parseYahooVix('{"regularMarketPrice":1}'), null);
+  assert.equal(parseYahooVix("no quote"), null);
+  const cboe = parseCboeVix("DATE,OPEN,HIGH,LOW,CLOSE\n12/01/2026,21,21,19,19.26\n12/02/2026,19.8,19.9,18.1,18.38\n");
+  assert.equal(cboe.value, 18.38);
+  assert.equal(cboe.asOf, "12/02/2026");
+  assert.equal(parseCboeVix("not a csv"), null);
+
+  const calls = [];
+  const reading = await fetchVix(async (url) => {
+    calls.push(url);
+    if (String(url).includes("chart")) {
+      return { ok: true, text: async () => '{"regularMarketPrice":18.5,"regularMarketTime":1700000000}' };
+    }
+    return { ok: false, text: async () => "" };
+  });
+  assert.equal(reading.value, 18.5);
+  assert.equal(reading.source, "yahoo");
+  assert.equal(reading.via, "relay");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^https:\/\/r\.jina\.ai\/https:\/\/query2\.finance\.yahoo\.com\//);
+
+  const daily = await fetchVix(async (url) => {
+    if (String(url).includes("chart")) return { ok: false, text: async () => "" };
+    return { ok: true, text: async () => "noise\n12/02/2026,19,20,18,18.38\n" };
+  });
+  assert.equal(daily.source, "cboe");
+  assert.equal(daily.value, 18.38);
 });

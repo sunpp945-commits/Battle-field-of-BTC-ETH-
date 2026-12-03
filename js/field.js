@@ -21,6 +21,7 @@ export function mountField(canvas) {
   let running = true;
   let celebrateUntil = 0;
   let celebrateSide = null;
+  let omen = { illum: 0.5, fear: 0.15, ready: false };
 
   const resizeObserver = new ResizeObserver(() => resize());
   if (canvas.parentElement) resizeObserver.observe(canvas.parentElement);
@@ -68,6 +69,7 @@ export function mountField(canvas) {
       impacts,
       walls,
       army,
+      omen,
     };
     const heavy = effects.some((effect) => effect.type === "bomb" || effect.type === "liq" || effect.type === "airdrop");
     const shake = !reduced && (now < shakeUntil || (scene.celebrate && heavy)) ? 5 * scale : 0;
@@ -76,10 +78,12 @@ export function mountField(canvas) {
     ctx.clearRect(-20, -20, w + 40, h + 40);
     drawBackdrop(ctx, scene);
     drawDepthWash(ctx, scene, bids, asks);
-    drawTracks(ctx, scene);
+    drawPalisade(ctx, scene);
     drawFort(ctx, scene, "buy");
     drawFort(ctx, scene, "sell");
+    drawSiege(ctx, scene);
     drawWalls(ctx, scene);
+    drawTracks(ctx, scene);
     drawFront(ctx, scene);
     drawCrowd(ctx, scene);
     drawEffects(ctx, scene);
@@ -102,6 +106,7 @@ export function mountField(canvas) {
     } else if (now >= celebrateUntil) {
       celebrateSide = null;
     }
+    drawAtmosphere(ctx, scene);
     ctx.restore();
     drawCaptions(ctx, w);
   }
@@ -131,6 +136,17 @@ export function mountField(canvas) {
     setReduced(next) {
       reduced = Boolean(next);
       if (reduced) confetti = [];
+    },
+    setOmen(next) {
+      if (!next || !next.ready) {
+        omen = { illum: 0.5, fear: 0.15, ready: false };
+        return;
+      }
+      omen = {
+        illum: clamp(Number(next.illum) || 0, 0, 1),
+        fear: clamp(Number(next.fear) || 0, 0, 1),
+        ready: true,
+      };
     },
     spawn(event) {
       const born = performance.now();
@@ -193,47 +209,361 @@ export function mountField(canvas) {
 }
 
 function drawBackdrop(ctx, scene) {
-  const { w, h, front } = scene;
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, "#141824");
-  sky.addColorStop(0.22, "#3a2a38");
-  sky.addColorStop(0.34, "#8a4a32");
-  sky.addColorStop(0.34, "#4d5a38");
-  sky.addColorStop(1, "#2a241c");
+  const { w, h, front, omen, now, reduced } = scene;
+  const fear = omen?.ready ? omen.fear : 0.15;
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+  sky.addColorStop(0, mixHex("#10141c", "#2a1216", fear));
+  sky.addColorStop(0.45, mixHex("#3a2a38", "#5a261c", fear * 0.65));
+  sky.addColorStop(1, mixHex("#8a4a32", "#6a2a22", fear * 0.35));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "rgba(255, 214, 160, 0.55)";
-  for (let i = 0; i < 18; i += 1) {
-    ctx.fillRect(((i * 97) % 100) / 100 * w, ((i * 41) % 24) / 100 * h, 1.4, 1.4);
-  }
-  ctx.fillStyle = "#3d4a34";
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.36);
-  ctx.quadraticCurveTo(w * 0.22, h * 0.28, w * 0.48, h * 0.35);
-  ctx.lineTo(w * 0.48, h * 0.4);
-  ctx.lineTo(0, h * 0.4);
-  ctx.fill();
-  ctx.fillStyle = "#4a382c";
-  ctx.beginPath();
-  ctx.moveTo(w, h * 0.37);
-  ctx.quadraticCurveTo(w * 0.74, h * 0.29, w * 0.5, h * 0.36);
-  ctx.lineTo(w * 0.5, h * 0.41);
-  ctx.lineTo(w, h * 0.41);
-  ctx.fill();
+  drawStars(ctx, scene);
+  drawClouds(ctx, scene);
+  drawMoonDisc(ctx, scene);
+  drawRidge(ctx, 0, w * 0.52, h * 0.34, h * 0.27, "#2c3a2c", "#1a261c");
+  drawRidge(ctx, w * 0.46, w, h * 0.35, h * 0.28, "#3a2c28", "#241816");
+  drawRidge(ctx, 0, w * 0.58, h * 0.4, h * 0.33, "#3d4a34", "#243028");
+  drawRidge(ctx, w * 0.42, w, h * 0.41, h * 0.33, "#4a382c", "#2a1c18");
+  drawDistantHost(ctx, scene);
   const dirt = ctx.createLinearGradient(0, h * 0.36, 0, h);
-  dirt.addColorStop(0, "#5d6a42");
-  dirt.addColorStop(0.55, "#4a4032");
-  dirt.addColorStop(1, "#2c261f");
+  dirt.addColorStop(0, "#66724a");
+  dirt.addColorStop(0.28, "#4e4636");
+  dirt.addColorStop(0.7, "#3a3228");
+  dirt.addColorStop(1, "#1c1814");
   ctx.fillStyle = dirt;
   ctx.fillRect(0, h * 0.36, w, h);
-  ctx.fillStyle = "rgba(46, 110, 70, 0.28)";
+  ctx.fillStyle = "rgba(46, 110, 70, 0.3)";
   ctx.fillRect(0, h * 0.36, front, h);
-  ctx.fillStyle = "rgba(120, 36, 32, 0.22)";
+  ctx.fillStyle = "rgba(120, 36, 32, 0.24)";
   ctx.fillRect(front, h * 0.36, w - front, h);
-  ctx.fillStyle = "rgba(20, 14, 10, 0.45)";
+  drawFurrows(ctx, scene);
+  ctx.fillStyle = "rgba(20, 14, 10, 0.5)";
   ctx.beginPath();
-  ctx.ellipse(front, h * 0.72, w * 0.08, h * 0.18, 0, 0, Math.PI * 2);
+  ctx.ellipse(front, h * 0.74, w * 0.1, h * 0.2, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = "rgba(230, 190, 130, 0.28)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.365);
+  ctx.quadraticCurveTo(w * 0.5, h * 0.33, w, h * 0.37);
+  ctx.stroke();
+  void now;
+  void reduced;
+}
+
+function drawStars(ctx, scene) {
+  const { w, h, omen } = scene;
+  const fear = omen?.ready ? omen.fear : 0.15;
+  ctx.fillStyle = `rgba(255, 236, 210, ${0.25 + fear * 0.45})`;
+  for (let i = 0; i < 28; i += 1) {
+    const x = hash(i * 3.1) * w;
+    const y = hash(i * 5.7) * h * 0.28;
+    const size = 1 + hash(i * 9.2) * 1.6;
+    ctx.fillRect(x, y, size, size);
+  }
+}
+
+function drawClouds(ctx, scene) {
+  const { w, h, now, reduced } = scene;
+  const drift = reduced ? 20 : (now / 90) % (w + 260);
+  ctx.fillStyle = "rgba(255, 228, 200, 0.06)";
+  for (let i = 0; i < 5; i += 1) {
+    const x = ((i * 240 + 40 - drift) % (w + 280) + (w + 280)) % (w + 280) - 140;
+    const y = h * (0.05 + (i % 3) * 0.045);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 78 + i * 10, 11 + (i % 2) * 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 36, y + 3, 48, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawMoonDisc(ctx, scene) {
+  const { w, h, scale, omen } = scene;
+  const illum = omen?.ready ? clamp(omen.illum, 0, 1) : 0.5;
+  const fear = omen?.ready ? clamp(omen.fear, 0, 1) : 0.15;
+  const r = 34 * scale;
+  const x = w * 0.5;
+  const y = h * 0.13;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = omen?.ready ? 1 : 0.4;
+  const warm = fear > 0.72 ? "176, 64, 42" : "255, 228, 180";
+  const glow = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 3.1);
+  glow.addColorStop(0, `rgba(${warm}, ${0.12 + illum * 0.28})`);
+  glow.addColorStop(1, `rgba(${warm}, 0)`);
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 3.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = fear > 0.8 ? "#160e10" : "#141820";
+  ctx.fill();
+  if (illum > 0.03) {
+    ctx.fillStyle = fear > 0.72 ? "#d2b0a0" : "#f4efe2";
+    ctx.beginPath();
+    if (illum >= 0.98) {
+      ctx.arc(0, 0, r * 0.96, 0, Math.PI * 2);
+    } else {
+      ctx.arc(0, 0, r * 0.96, -Math.PI / 2, Math.PI / 2, false);
+      const sweep = illum * 2 - 1;
+      const rx = Math.max(r * 0.04, Math.abs(sweep) * r * 0.96);
+      ctx.ellipse(0, 0, rx, r * 0.96, 0, Math.PI / 2, -Math.PI / 2, sweep < 0);
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha *= 0.22;
+  ctx.fillStyle = "#b7aa90";
+  ctx.beginPath();
+  ctx.ellipse(r * 0.12, -r * 0.08, r * 0.14, r * 0.1, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = omen?.ready ? 0.85 : 0.35;
+  ctx.strokeStyle = fear > 0.72 ? "rgba(176, 48, 36, 0.9)" : "rgba(255, 244, 220, 0.45)";
+  ctx.lineWidth = fear > 0.72 ? Math.max(2, r * 0.07) : 1.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRidge(ctx, x0, x1, crest, dip, light, shade) {
+  ctx.fillStyle = light;
+  ctx.beginPath();
+  ctx.moveTo(x0, crest + 28);
+  ctx.quadraticCurveTo((x0 + x1) / 2, dip, x1, crest + 18);
+  ctx.lineTo(x1, crest + 70);
+  ctx.lineTo(x0, crest + 70);
+  ctx.fill();
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.moveTo(x0, crest + 18);
+  ctx.quadraticCurveTo((x0 + x1) / 2, dip + 16, x1, crest + 8);
+  ctx.lineTo(x1, crest + 36);
+  ctx.lineTo(x0, crest + 36);
+  ctx.fill();
+}
+
+function drawDistantHost(ctx, scene) {
+  const { w, h, scale } = scene;
+  for (const side of ["buy", "sell"]) {
+    const buy = side === "buy";
+    for (let i = 0; i < 72; i += 1) {
+      const col = i % 18;
+      const row = Math.floor(i / 18);
+      const x = buy ? w * (0.02 + col * 0.026) : w * (0.98 - col * 0.026);
+      const y = h * (0.29 + row * 0.02) + hash(i + (buy ? 4 : 80)) * 6;
+      const spear = (16 + row * 6 + hash(i + 2) * 10) * scale;
+      ctx.strokeStyle = buy ? "rgba(186, 214, 170, 0.55)" : "rgba(214, 160, 140, 0.5)";
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (buy ? 7 : -7) * scale, y - spear);
+      ctx.stroke();
+      ctx.fillStyle = buy ? "rgba(28, 58, 40, 0.9)" : "rgba(74, 28, 24, 0.9)";
+      ctx.fillRect(x - 2 * scale, y - 7 * scale, 4 * scale, 8 * scale);
+      if (i % 7 === 0) {
+        ctx.fillStyle = buy ? "#2f8f4e" : "#a33b32";
+        ctx.beginPath();
+        ctx.moveTo(x, y - spear);
+        ctx.lineTo(x + (buy ? 8 : -8) * scale, y - spear + 4 * scale);
+        ctx.lineTo(x, y - spear + 7 * scale);
+        ctx.fill();
+      }
+    }
+  }
+}
+
+function drawFurrows(ctx, scene) {
+  const { w, h } = scene;
+  ctx.strokeStyle = "rgba(24, 18, 12, 0.22)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 8; i += 1) {
+    const y = h * (0.55 + hash(i + 20) * 0.3);
+    const x = w * (0.28 + hash(i + 23) * 0.44);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 28 + hash(i + 24) * 40, y + (hash(i + 25) - 0.5) * 6);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 18; i += 1) {
+    const x = hash(i + 40) * w;
+    const y = h * (0.5 + hash(i + 41) * 0.42);
+    ctx.fillStyle = "rgba(28, 22, 16, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3 + hash(i + 42) * 7, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPalisade(ctx, scene) {
+  const { w, h, scale } = scene;
+  for (const side of ["buy", "sell"]) {
+    const buy = side === "buy";
+    const x0 = buy ? w * 0.02 : w * 0.86;
+    ctx.fillStyle = buy ? "#5c4632" : "#4a342c";
+    for (let i = 0; i < 9; i += 1) {
+      const x = x0 + i * 7 * scale;
+      const top = h * 0.58 - (i % 2) * 6 * scale;
+      ctx.fillRect(x, top, 4 * scale, h * 0.86 - top);
+      ctx.beginPath();
+      ctx.moveTo(x - 1, top);
+      ctx.lineTo(x + 2 * scale, top - 8 * scale);
+      ctx.lineTo(x + 5 * scale, top);
+      ctx.fill();
+    }
+  }
+}
+
+function drawSiege(ctx, scene) {
+  drawTower(ctx, scene, "buy");
+  drawTrebuchet(ctx, scene, "sell");
+  drawBrazier(ctx, scene.w * 0.145, scene.h * 0.83, scene, "#ffb15a");
+  drawBrazier(ctx, scene.w * 0.855, scene.h * 0.83, scene, "#ff7a42");
+}
+
+function drawTower(ctx, scene, side) {
+  const buy = side === "buy";
+  const { w, h, scale, now, reduced } = scene;
+  const x = buy ? w * 0.17 : w * 0.83;
+  const base = h * 0.46;
+  const s = scale;
+  ctx.save();
+  ctx.translate(x, base);
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.beginPath();
+  ctx.ellipse(0, 8 * s, 28 * s, 6 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = buy ? "#6a5038" : "#5c4036";
+  ctx.fillRect(-22 * s, -18 * s, 44 * s, 22 * s);
+  ctx.fillStyle = buy ? "#7d6244" : "#6e4c40";
+  ctx.fillRect(-16 * s, -58 * s, 32 * s, 42 * s);
+  ctx.fillStyle = buy ? "#8d704c" : "#7a5648";
+  ctx.fillRect(-12 * s, -92 * s, 24 * s, 36 * s);
+  ctx.fillStyle = "#3a2a1c";
+  for (let i = 0; i < 3; i += 1) {
+    ctx.fillRect(-18 * s + i * 14 * s, -100 * s, 8 * s, 10 * s);
+  }
+  ctx.strokeStyle = "#cbb892";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-20 * s, -8 * s);
+  ctx.lineTo(-20 * s, -70 * s);
+  for (let i = 0; i < 5; i += 1) {
+    const y = -16 * s - i * 12 * s;
+    ctx.moveTo(-20 * s, y);
+    ctx.lineTo(-10 * s, y);
+  }
+  ctx.stroke();
+  const wave = reduced ? 0 : Math.sin(now / 520) * 2 * s;
+  ctx.strokeStyle = "#e6d2a8";
+  ctx.beginPath();
+  ctx.moveTo(0, -92 * s);
+  ctx.lineTo(0, -118 * s);
+  ctx.stroke();
+  ctx.fillStyle = buy ? "#2f8f4e" : "#c44732";
+  ctx.beginPath();
+  ctx.moveTo(0, -118 * s + wave);
+  ctx.lineTo((buy ? 16 : -16) * s, -110 * s);
+  ctx.lineTo((buy ? 12 : -12) * s, -104 * s);
+  ctx.lineTo(0, -106 * s);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTrebuchet(ctx, scene) {
+  const { w, h, scale, now, reduced } = scene;
+  const x = w * 0.84;
+  const y = h * 0.44;
+  const s = scale;
+  const swing = reduced ? -0.6 : -0.45 + Math.sin(now / 700) * 0.08;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = "#6a4034";
+  ctx.lineWidth = 3 * s;
+  ctx.beginPath();
+  ctx.moveTo(-16 * s, 0);
+  ctx.lineTo(0, -48 * s);
+  ctx.lineTo(16 * s, 0);
+  ctx.moveTo(-18 * s, 0);
+  ctx.lineTo(18 * s, 0);
+  ctx.stroke();
+  ctx.translate(0, -46 * s);
+  ctx.rotate(swing);
+  ctx.strokeStyle = "#e6d2a8";
+  ctx.lineWidth = 2.4 * s;
+  ctx.beginPath();
+  ctx.moveTo(-28 * s, 0);
+  ctx.lineTo(22 * s, 0);
+  ctx.stroke();
+  ctx.fillStyle = "#4a3028";
+  ctx.fillRect(-30 * s, -6 * s, 12 * s, 10 * s);
+  ctx.restore();
+}
+
+function drawBrazier(ctx, x, y, scene, color) {
+  const { scale, now, reduced } = scene;
+  const s = scale;
+  const flicker = reduced ? 0.7 : 0.45 + Math.abs(Math.sin(now / 140 + x)) * 0.55;
+  ctx.save();
+  ctx.fillStyle = "#2a2118";
+  ctx.fillRect(x - 7 * s, y, 14 * s, 5 * s);
+  ctx.fillStyle = "#5a4030";
+  ctx.fillRect(x - 5 * s, y - 4 * s, 10 * s, 5 * s);
+  ctx.globalAlpha = 0.35 + flicker * 0.4;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x, y - (8 + flicker * 6) * s, 4.5 * s, (7 + flicker * 5) * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = "#fff1c4";
+  ctx.beginPath();
+  ctx.ellipse(x, y - 6 * s, 2 * s, 3 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawAtmosphere(ctx, scene) {
+  const { w, h, omen, front } = scene;
+  const illum = omen?.ready ? omen.illum : 0.4;
+  const fear = omen?.ready ? omen.fear : 0.15;
+  const moon = ctx.createRadialGradient(w * 0.5, h * 0.12, 10, w * 0.5, h * 0.2, w * 0.48);
+  moon.addColorStop(0, `rgba(255, 236, 200, ${0.04 + illum * 0.08})`);
+  moon.addColorStop(1, "rgba(255, 236, 200, 0)");
+  ctx.fillStyle = moon;
+  ctx.fillRect(0, 0, w, h);
+  const left = ctx.createRadialGradient(w * 0.12, h * 0.72, 8, w * 0.12, h * 0.72, w * 0.28);
+  left.addColorStop(0, "rgba(120, 190, 110, 0.13)");
+  left.addColorStop(1, "rgba(120, 190, 110, 0)");
+  ctx.fillStyle = left;
+  ctx.fillRect(0, h * 0.4, front, h);
+  const right = ctx.createRadialGradient(w * 0.88, h * 0.72, 8, w * 0.88, h * 0.72, w * 0.28);
+  right.addColorStop(0, `rgba(190, 70, 40, ${0.1 + fear * 0.08})`);
+  right.addColorStop(1, "rgba(190, 70, 40, 0)");
+  ctx.fillStyle = right;
+  ctx.fillRect(front, h * 0.4, w, h);
+  const vig = ctx.createRadialGradient(w * 0.5, h * 0.55, h * 0.2, w * 0.5, h * 0.6, w * 0.72);
+  vig.addColorStop(0, "rgba(0,0,0,0)");
+  vig.addColorStop(1, "rgba(0,0,0,0.32)");
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function mixHex(a, b, t) {
+  const amount = clamp(t, 0, 1);
+  const left = hexToRgb(a);
+  const right = hexToRgb(b);
+  const mix = left.map((channel, index) => Math.round(channel + (right[index] - channel) * amount));
+  return `rgb(${mix[0]}, ${mix[1]}, ${mix[2]})`;
+}
+
+function hexToRgb(hex) {
+  const value = hex.replace("#", "");
+  return [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16));
+}
+
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
 }
 
 function drawDepthWash(ctx, scene, bids, asks) {
@@ -250,20 +580,16 @@ function drawDepthWash(ctx, scene, bids, asks) {
 }
 
 function drawTracks(ctx, scene) {
-  const { w, h, front } = scene;
-  ctx.strokeStyle = "rgba(18, 14, 10, 0.55)";
-  ctx.lineWidth = 3;
-  ctx.lineJoin = "round";
-  for (const lane of LANES) {
-    const y = h * lane + 10;
+  const { w, h, front, scale } = scene;
+  ctx.strokeStyle = "rgba(18, 14, 10, 0.4)";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 10; i += 1) {
+    const y = h * (0.5 + hash(i + 70) * 0.38);
+    const x = i % 2 === 0 ? front - w * (0.08 + hash(i + 71) * 0.18) : front + w * (0.08 + hash(i + 72) * 0.18);
     ctx.beginPath();
-    ctx.moveTo(w * 0.08, y);
-    for (let i = 1; i <= 8; i += 1) {
-      const x = w * (0.08 + i * 0.1);
-      const jag = i % 2 === 0 ? -5 : 6;
-      if (Math.abs(x - front) < w * 0.04) continue;
-      ctx.lineTo(x, y + jag);
-    }
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (i % 2 ? 18 : -18) * scale, y + 3);
     ctx.stroke();
   }
 }
@@ -271,50 +597,76 @@ function drawTracks(ctx, scene) {
 function drawFort(ctx, scene, side) {
   const buy = side === "buy";
   const { w, h, scale, now, reduced, celebrate } = scene;
-  const x = buy ? w * 0.09 : w * 0.91;
-  const foot = h * 0.86;
+  const x = buy ? w * 0.08 : w * 0.92;
+  const foot = h * 0.84;
   const s = scale;
   ctx.save();
   ctx.translate(x, foot);
-  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.fillStyle = "rgba(0,0,0,0.38)";
   ctx.beginPath();
-  ctx.ellipse(0, 6, 34 * s, 7 * s, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 8 * s, 48 * s, 8 * s, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = buy ? "#3d5a34" : "#5a3028";
-  roundRect(ctx, -34 * s, -18 * s, 68 * s, 24 * s, 3 * s);
+  ctx.fillStyle = buy ? "#314a30" : "#4e2c28";
+  roundRect(ctx, -46 * s, -16 * s, 92 * s, 26 * s, 4 * s);
   ctx.fill();
-  ctx.fillStyle = buy ? "#6d5338" : "#6a4034";
-  ctx.fillRect(-22 * s, -58 * s, 10 * s, 44 * s);
-  ctx.fillRect(12 * s, -58 * s, 10 * s, 44 * s);
-  ctx.fillStyle = buy ? "#8a6a42" : "#7a4a3c";
-  ctx.fillRect(-16 * s, -46 * s, 32 * s, 32 * s);
-  ctx.strokeStyle = "rgba(0,0,0,0.45)";
-  ctx.strokeRect(-16 * s, -46 * s, 32 * s, 32 * s);
+  ctx.fillStyle = buy ? "#6b5136" : "#684034";
+  ctx.fillRect(-26 * s, -78 * s, 14 * s, 66 * s);
+  ctx.fillRect(12 * s, -78 * s, 14 * s, 66 * s);
+  ctx.fillStyle = buy ? "#8a6840" : "#7a4a3c";
+  ctx.fillRect(-18 * s, -70 * s, 36 * s, 52 * s);
+  ctx.strokeStyle = "rgba(20, 12, 8, 0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-18 * s, -48 * s);
+  ctx.lineTo(18 * s, -70 * s);
+  ctx.moveTo(18 * s, -48 * s);
+  ctx.lineTo(-18 * s, -70 * s);
+  ctx.stroke();
+  ctx.fillStyle = buy ? "#c4553a" : "#3d342c";
+  ctx.beginPath();
+  ctx.moveTo(-22 * s, -70 * s);
+  ctx.lineTo(0, -88 * s);
+  ctx.lineTo(22 * s, -70 * s);
+  ctx.fill();
   ctx.fillStyle = buy ? "#d7e38a" : "#ffb088";
-  ctx.fillRect(-8 * s, -36 * s, 6 * s, 7 * s);
-  ctx.fillRect(3 * s, -36 * s, 6 * s, 7 * s);
+  ctx.fillRect(-10 * s, -58 * s, 7 * s, 8 * s);
+  ctx.fillRect(4 * s, -58 * s, 7 * s, 8 * s);
+  ctx.fillStyle = "rgba(255, 210, 120, 0.35)";
+  ctx.fillRect(-10 * s, -50 * s, 7 * s, 10 * s);
   ctx.fillStyle = "#1a120e";
-  ctx.fillRect(-5 * s, -16 * s, 10 * s, 16 * s);
-  const wave = reduced ? 0 : Math.sin(now / 480) * 2 * s;
-  const pole = buy ? -28 * s : 28 * s;
+  ctx.fillRect(-6 * s, -22 * s, 12 * s, 18 * s);
+  const wave = reduced ? 0 : Math.sin(now / 480 + (buy ? 0 : 1)) * 3 * s;
+  const pole = buy ? -40 * s : 40 * s;
   ctx.strokeStyle = "#e6d2a8";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(pole, -18 * s);
-  ctx.lineTo(pole, -78 * s);
+  ctx.moveTo(pole, -12 * s);
+  ctx.lineTo(pole, -96 * s);
   ctx.stroke();
   ctx.fillStyle = buy ? "#2f8f4e" : "#c44732";
   ctx.beginPath();
-  ctx.moveTo(pole, -78 * s + wave);
-  ctx.lineTo(pole + (buy ? 18 : -18) * s, -70 * s);
-  ctx.lineTo(pole + (buy ? 14 : -14) * s, -64 * s);
-  ctx.lineTo(pole, -66 * s);
+  ctx.moveTo(pole, -96 * s + wave);
+  ctx.lineTo(pole + (buy ? 22 : -22) * s, -86 * s);
+  ctx.lineTo(pole + (buy ? 16 : -16) * s, -78 * s);
+  ctx.lineTo(pole, -80 * s);
   ctx.fill();
+  ctx.strokeStyle = buy ? "#d7ef9a" : "#f0d2c4";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (buy) {
+    ctx.arc(pole + 8 * s, -86 * s, 4 * s, 0, Math.PI * 1.4);
+  } else {
+    ctx.moveTo(pole - 6 * s, -90 * s);
+    ctx.lineTo(pole - 6 * s, -78 * s);
+    ctx.moveTo(pole - 10 * s, -86 * s);
+    ctx.lineTo(pole - 2 * s, -86 * s);
+  }
+  ctx.stroke();
   ctx.restore();
-  drawPerson(ctx, x, foot - 50 * s, {
+  drawPerson(ctx, x + (buy ? 10 : -10) * s, foot - 8 * s, {
     side,
-    kind: "melee",
-    scale: s * 0.7,
+    kind: "shield",
+    scale: s * 0.78,
     phase: now / 280,
     pose: celebrate === side ? "cheer" : "idle",
     reduced,
@@ -345,19 +697,48 @@ function drawFront(ctx, scene) {
     ctx.stroke();
   }
   const drift = reduced ? 0 : Math.sin(now / 700) * 6;
-  for (let i = 0; i < 4; i += 1) {
-    ctx.fillStyle = `rgba(70, 64, 60, ${0.28 + i * 0.05})`;
+  for (let i = 0; i < 6; i += 1) {
+    ctx.fillStyle = `rgba(62, 56, 50, ${0.22 + i * 0.05})`;
     ctx.beginPath();
-    ctx.ellipse(front + drift * (i % 2 ? 1 : -1), h * (0.34 + i * 0.04), 18 + i * 8, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(front + drift * (i % 2 ? 1 : -1), h * (0.32 + i * 0.035), 16 + i * 10, 7 + i, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  for (let i = 0; i < 7; i += 1) {
+    const sy = h * (0.5 + i * 0.05);
+    ctx.strokeStyle = "rgba(40, 28, 18, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(front - 18, sy);
+    ctx.lineTo(front - 4, sy - 16);
+    ctx.moveTo(front + 18, sy);
+    ctx.lineTo(front + 4, sy - 16);
+    ctx.stroke();
+  }
+  ctx.fillStyle = buyShield(true);
+  ctx.beginPath();
+  ctx.ellipse(front - 26, h * 0.78, 8, 11, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = buyShield(false);
+  ctx.beginPath();
+  ctx.ellipse(front + 28, h * 0.8, 8, 11, 0.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = "#d7c49a";
   ctx.beginPath();
-  ctx.moveTo(front, h * 0.36);
-  ctx.lineTo(front + 16, h * 0.4);
-  ctx.lineTo(front, h * 0.44);
+  ctx.moveTo(front, h * 0.34);
+  ctx.lineTo(front + 18, h * 0.4);
+  ctx.lineTo(front, h * 0.46);
   ctx.fill();
+  ctx.strokeStyle = "#8a6840";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(front, h * 0.46);
+  ctx.lineTo(front, h * 0.62);
+  ctx.stroke();
   void w;
+}
+
+function buyShield(buy) {
+  return buy ? "#245c38" : "#8a342c";
 }
 
 function drawWalls(ctx, scene) {
@@ -372,13 +753,27 @@ function drawWalls(ctx, scene) {
     const courses = 8;
     const step = (h * 0.46) / courses;
     for (let i = 0; i < courses; i += 1) {
-      ctx.fillStyle = buy ? (i % 2 ? "#245c38" : "#3f8f55") : (i % 2 ? "#6e2a24" : "#b44838");
-      const inset = (i % 2) * 5 * scale;
+      const inset = (i % 2) * 4 * scale;
       const x = buy ? anchor : anchor - thick + inset;
-      ctx.fillRect(x, top + i * step, Math.max(8, thick - inset), step - 2);
-      ctx.strokeStyle = "rgba(0,0,0,0.4)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x, top + i * step, Math.max(8, thick - inset), step - 2);
+      const width = Math.max(10, thick - inset);
+      const y = top + i * step;
+      const brick = Math.max(8, 12 * scale);
+      const count = Math.max(1, Math.floor(width / brick));
+      for (let b = 0; b < count; b += 1) {
+        const shift = i % 2 ? brick * 0.45 : 0;
+        const bx = x + b * brick + shift;
+        if (bx > x + width - 4) continue;
+        const shade = (b + i) % 2;
+        ctx.fillStyle = buy ? (shade ? "#1f6a40" : "#3f8f55") : (shade ? "#8d342c" : "#c85a42");
+        ctx.fillRect(bx, y + 1, Math.min(brick - 2, x + width - bx), step - 3);
+      }
+    }
+    const lip = top - 11 * scale;
+    const merlons = Math.max(3, Math.round(thick / (12 * scale)));
+    for (let i = 0; i < merlons; i += 1) {
+      const tooth = buy ? anchor + i * (thick / merlons) : anchor - thick + i * (thick / merlons);
+      ctx.fillStyle = buy ? "#163c28" : "#4a201c";
+      ctx.fillRect(tooth, lip, Math.max(5, thick / merlons - 3 * scale), 12 * scale);
     }
   }
 }
@@ -386,6 +781,10 @@ function drawWalls(ctx, scene) {
 function drawCrowd(ctx, scene) {
   const { h, now, reduced, scale } = scene;
   const lanes = LANES.length;
+  for (const side of ["buy", "sell"]) {
+    drawGarrison(ctx, scene, side);
+    drawFormation(ctx, scene, side);
+  }
   for (const side of ["buy", "sell"]) {
     const count = side === "buy" ? scene.army?.buy ?? 8 : scene.army?.sell ?? 8;
     const slots = [];
@@ -407,12 +806,52 @@ function drawCrowd(ctx, scene) {
       drawPerson(ctx, clashX(scene, side, slot.rank, maxRank + 1) + dir * (lunge + surge), foot, {
         side,
         kind,
-        scale: scale * (kind === "melee" ? 1.02 : 0.86),
+        scale: scale * (kind === "melee" ? 1.16 : 0.98),
         phase: now / 130 + slot.lane + slot.rank,
         pose,
         reduced,
       });
     }
+  }
+}
+
+function drawFormation(ctx, scene, side) {
+  const { w, h, scale, now, reduced, front } = scene;
+  const buy = side === "buy";
+  for (let rank = 0; rank < 4; rank += 1) {
+    for (let file = 0; file < 5; file += 1) {
+      const foot = h * (0.44 + ((file + (rank % 2) * 0.35) / 5) * 0.42);
+      const raw = buy ? w * 0.2 + rank * 16 * scale : w * 0.8 - rank * 16 * scale;
+      const limit = buy ? front - 46 * scale : front + 46 * scale;
+      const x = buy ? Math.min(raw, limit) : Math.max(raw, limit);
+      drawPerson(ctx, x + (file - 2) * 2, foot, {
+        side,
+        kind: rank === 0 ? "shield" : file % 2 ? "archer" : "melee",
+        scale: scale * (0.78 - rank * 0.05),
+        phase: now / 300 + file,
+        pose: "idle",
+        reduced,
+      });
+    }
+  }
+}
+
+function drawGarrison(ctx, scene, side) {
+  const { h, w, scale, now, reduced } = scene;
+  const buy = side === "buy";
+  for (let i = 0; i < 12; i += 1) {
+    const lane = i % LANES.length;
+    const rank = Math.floor(i / LANES.length);
+    const foot = h * LANES[lane] + (lane % 2 ? 3 : -2);
+    const x = buy ? w * (0.03 + rank * 0.03) + lane * 3 : w * (0.97 - rank * 0.03) - lane * 3;
+    drawPerson(ctx, x, foot, {
+      side,
+      kind: rank % 2 === 0 ? "shield" : "melee",
+      scale: scale * 0.58,
+      phase: now / 260 + lane,
+      pose: "idle",
+      reduced,
+    });
   }
 }
 
@@ -506,6 +945,12 @@ function drawPerson(ctx, x, footY, options) {
   ctx.beginPath();
   ctx.ellipse(0, 2, 8 * s, 2.4 * s, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = buy ? "rgba(36, 90, 58, 0.92)" : "rgba(110, 36, 30, 0.92)";
+  ctx.beginPath();
+  ctx.moveTo(-3 * s, -16 * s);
+  ctx.lineTo(-9 * s, -4 * s);
+  ctx.lineTo(2 * s, -8 * s);
+  ctx.fill();
 
   const step = pose === "fall" || options.reduced ? 0.25 : Math.sin(phase);
   ctx.strokeStyle = buy ? "#10281e" : "#3a2018";
@@ -536,6 +981,15 @@ function drawPerson(ctx, x, footY, options) {
   ctx.beginPath();
   ctx.arc(0, -31 * s, 6.6 * s, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = buy ? "#d7e7a4" : "#e7d2c4";
+  ctx.beginPath();
+  ctx.moveTo(-3 * s, -36 * s);
+  ctx.lineTo(0, -42 * s);
+  ctx.lineTo(3 * s, -36 * s);
+  ctx.fill();
+  ctx.fillStyle = buy ? "#1d4a30" : "#6a241e";
+  ctx.fillRect(-7 * s, -24 * s, 4 * s, 3 * s);
+  ctx.fillRect(3 * s, -24 * s, 4 * s, 3 * s);
   ctx.fillStyle = "#e7c8a4";
   ctx.beginPath();
   ctx.arc(0, -27.5 * s, 5 * s, 0, Math.PI * 2);
@@ -678,16 +1132,16 @@ function drawBomb(ctx, effect, raw, scene, y) {
   ctx.arc(boom, y, radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.globalAlpha *= 0.8;
-  ctx.beginPath();
-  ctx.arc(boom, y, radius * (0.45 + blast * 0.4), 0, Math.PI * 2);
-  ctx.stroke();
-  for (let i = 0; i < 8; i += 1) {
-    const angle = (Math.PI * 2 * i) / 8;
+  ctx.globalAlpha *= 0.9;
+  for (let i = 0; i < 7; i += 1) {
+    const angle = (Math.PI * 2 * i) / 7 + blast * 0.4;
+    const len = radius * (0.55 + (i % 3) * 0.16);
+    const spread = 0.22 + (i % 2) * 0.08;
     ctx.beginPath();
-    ctx.moveTo(boom + Math.cos(angle) * 4, y + Math.sin(angle) * 4);
-    ctx.lineTo(boom + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
-    ctx.stroke();
+    ctx.moveTo(boom, y);
+    ctx.lineTo(boom + Math.cos(angle - spread) * len, y + Math.sin(angle - spread) * len * 0.72);
+    ctx.lineTo(boom + Math.cos(angle + spread) * len * 0.7, y + Math.sin(angle + spread) * len);
+    ctx.fill();
   }
   paintLabel(ctx, "炸弹", boom, y - radius - 4);
 }
