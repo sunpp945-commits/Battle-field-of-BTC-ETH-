@@ -38,7 +38,7 @@ import {
 } from "./math.js";
 import { createFeed, fetchMarketList, fetchSnapshot } from "./binance.js";
 import { fetchVix } from "./vix.js";
-import { mountField } from "./field.js?v=8";
+import { mountField } from "./field.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 

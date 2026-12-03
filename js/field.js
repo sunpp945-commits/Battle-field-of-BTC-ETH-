@@ -1,6 +1,6 @@
 // Original battlefield for this page. Crested hoplites, capes, round shields,
-// and crystal camp spires are drawn in canvas. The silhouette takes a cue from
-// mythic infantry and faceted camp towers. No game sprites, names, or likenesses.
+// and crystal camp spires are drawn in canvas. Fighters are spaced irregularly
+// and step through the melee. No game sprites, names, or likenesses.
 
 const LANES = [0.4, 0.52, 0.64, 0.76];
 
@@ -731,38 +731,67 @@ function drawWalls(ctx, scene) {
   }
 }
 
+function fightMotion(now, index, reduced) {
+  if (reduced) return { surge: 0.42 + (index % 5) * 0.08, strike: index % 3 === 0 ? 0.8 : 0.15, bob: 0 };
+  const t = ((now / 980) + index * 0.41) % 1;
+  let surge = 0;
+  let strike = 0;
+  if (t < 0.4) {
+    const u = t / 0.4;
+    surge = u * u;
+  } else if (t < 0.58) {
+    surge = 1;
+    strike = (t - 0.4) / 0.18;
+  } else {
+    const u = (t - 0.58) / 0.42;
+    surge = 1 - u;
+    strike = Math.max(0, 1 - u * 2.2);
+  }
+  return { surge, strike, bob: Math.sin(t * Math.PI * 2) };
+}
+
 function drawCrowd(ctx, scene) {
-  const { h, now, reduced, scale } = scene;
-  const lanes = LANES.length;
+  const { h, w, now, reduced, scale, front } = scene;
   for (const side of ["buy", "sell"]) drawDragons(ctx, scene, side);
+  const fighters = [];
   for (const side of ["buy", "sell"]) {
     const count = side === "buy" ? scene.army?.buy ?? 8 : scene.army?.sell ?? 8;
-    const slots = [];
+    const buy = side === "buy";
+    const dir = buy ? 1 : -1;
+    const bulk = count > 28 ? 0.7 : count > 14 ? 0.86 : 1;
     for (let i = 0; i < count; i += 1) {
-      const lane = i % lanes;
-      const rank = Math.floor(i / lanes);
-      slots.push({ lane, rank });
-    }
-    const maxRank = slots.reduce((m, slot) => Math.max(m, slot.rank), 0);
-    for (const slot of slots) {
-      const frontRank = slot.rank === maxRank;
-      const kind = frontRank ? "melee" : slot.rank === maxRank - 1 ? "archer" : "shield";
-      const foot = h * LANES[slot.lane] + ((slot.lane % 2) - 0.5) * 5;
-      const surge = scene.celebrate === side ? 36 * scale : 0;
-      const lunge = reduced ? 0 : Math.max(0, Math.sin(now / 240 + slot.lane + slot.rank)) * (kind === "melee" ? 18 : 7) * scale;
-      const dir = side === "buy" ? 1 : -1;
-      const poseBase = poseFor(scene, side, slot.lane, kind, frontRank ? 2 : slot.rank);
-      const pose = poseBase === "idle" && kind === "melee" && !reduced && Math.sin(now / 240 + slot.lane) > 0.05 ? "aim" : poseBase;
-      const bulk = count > 28 ? 0.72 : count > 14 ? 0.9 : 1.05;
-      drawPerson(ctx, clashX(scene, side, slot.rank, maxRank + 1) + dir * (lunge + surge), foot, {
+      const seed = (buy ? 17 : 91) + i * 13;
+      const lane = hash(seed + 1);
+      const motion = fightMotion(now, seed, reduced);
+      const mix = Math.pow(hash(seed), 0.45);
+      const own = buy ? 0.07 : 0.93;
+      const melee = 0.36 + hash(seed + 5) * 0.28;
+      const home = w * (own * (1 - mix) + melee * mix);
+      const reach = (18 + hash(seed + 2) * 54) * scale;
+      const celebrate = scene.celebrate === side ? 24 * scale : 0;
+      const x = home + dir * (motion.surge * reach + celebrate);
+      const clamped = Math.max(w * 0.04, Math.min(w * 0.96, x));
+      const foot = h * (0.4 + lane * 0.5) + (hash(seed + 3) - 0.5) * 36 + motion.bob * 4 * scale;
+      const crossed = buy ? clamped > front - 10 : clamped < front + 10;
+      const poseBase = poseFor(scene, side, Math.floor(lane * 4), "melee", crossed ? 2 : 0);
+      const pose = poseBase === "fall" ? "fall" : motion.strike > 0.35 ? "aim" : poseBase === "cheer" ? "cheer" : "idle";
+      fighters.push({
         side,
-        kind,
-        scale: scale * bulk * (kind === "melee" ? 1.08 : 0.92),
-        phase: now / 130 + slot.lane + slot.rank,
+        x: clamped,
+        foot,
         pose,
+        scale: scale * bulk * (0.82 + hash(seed + 4) * 0.38),
+        phase: now / 140 + seed,
+        order: foot + (crossed ? 40 : 0),
         reduced,
       });
     }
+  }
+  fighters.sort((a, b) => a.order - b.order);
+  for (const fighter of fighters) {
+    drawPerson(ctx, fighter.x, fighter.foot, fighter);
+  }
+  for (const side of ["buy", "sell"]) {
     drawGiants(ctx, scene, side);
     drawCannons(ctx, scene, side);
   }
@@ -789,8 +818,9 @@ function drawDragons(ctx, scene, side) {
   if (!pack?.dragons?.length) return;
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
-  const x = buy ? w * 0.26 : w * 0.74;
-  const y = h * 0.2;
+  const swoop = reduced ? 0 : Math.sin(now / 640) * w * 0.07;
+  const x = (buy ? w * 0.28 : w * 0.72) + (buy ? 1 : -1) * swoop;
+  const y = h * (0.16 + (reduced ? 0.02 : Math.abs(Math.sin(now / 520)) * 0.06));
   const s = scale;
   const face = buy ? 1 : -1;
   const flap = reduced ? 0 : Math.sin(now / 260) * 8 * s;
@@ -865,18 +895,21 @@ function drawGiants(ctx, scene, side) {
   const buy = side === "buy";
   const { w, h, scale, now, reduced } = scene;
   list.forEach((usd, index) => {
-    const foot = h * (0.52 + index * 0.12);
-    const x = buy ? w * 0.2 + index * 8 : w * 0.8 - index * 8;
+    const motion = fightMotion(now, 40 + index * 9, reduced);
+    const dir = buy ? 1 : -1;
+    const home = buy ? w * (0.16 + index * 0.06) : w * (0.84 - index * 0.06);
+    const x = home + dir * motion.surge * w * (0.18 + index * 0.04);
+    const foot = h * (0.46 + hash(index + 8) * 0.36) + motion.bob * 4 * scale;
     drawPerson(ctx, x, foot, {
       side,
       kind: "shield",
-      scale: scale * 2.05,
-      phase: now / 240 + index,
-      pose: "aim",
+      scale: scale * (1.85 + index * 0.12),
+      phase: now / 180 + index,
+      pose: motion.strike > 0.3 ? "aim" : "idle",
       crest: 1.45,
       reduced,
     });
-    paintLabel(ctx, "巨人", x, foot - 86 * scale);
+    paintLabel(ctx, "巨人", x, foot - 78 * scale);
     void usd;
   });
 }
@@ -1041,36 +1074,46 @@ function drawPerson(ctx, x, footY, options) {
   ctx.lineTo(-face * 5 * s, -8 * s);
   ctx.closePath();
   ctx.fill();
-  const step = pose === "fall" || options.reduced ? 0.15 : Math.sin(phase) * 0.4;
+  const step = pose === "fall" || options.reduced ? 0.2 : 0.35 + Math.sin(phase) * 0.55;
+  const hip = -18 * s;
   ctx.strokeStyle = bronzeDeep;
-  ctx.lineWidth = 2.8 * s;
+  ctx.lineWidth = 2.7 * s;
   ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   ctx.beginPath();
-  ctx.moveTo(-1.2 * s, -12 * s);
-  ctx.lineTo(-1.2 * s + face * (4 + step * 5) * s, 0);
-  ctx.moveTo(2.4 * s, -12 * s);
-  ctx.lineTo(2.4 * s - face * (5 + step * 3) * s, 0);
+  ctx.moveTo(-1 * s, hip);
+  ctx.lineTo(face * (1 + step * 3) * s, hip + 9 * s);
+  ctx.lineTo(face * (5 + step * 7) * s, 0);
+  ctx.moveTo(1.4 * s, hip);
+  ctx.lineTo(-face * (2 + step * 2) * s, hip + 8 * s);
+  ctx.lineTo(-face * (4 + step * 4) * s, 0);
   ctx.stroke();
   ctx.strokeStyle = bronze;
-  ctx.lineWidth = 1.15 * s;
+  ctx.lineWidth = 1.1 * s;
   ctx.beginPath();
-  ctx.moveTo(-1.2 * s, -11 * s);
-  ctx.lineTo(-1.2 * s + face * (4 + step * 5) * s, -1.2 * s);
+  ctx.moveTo(face * (1 + step * 3) * s, hip + 9 * s);
+  ctx.lineTo(face * (5 + step * 7) * s, -1 * s);
   ctx.stroke();
   ctx.fillStyle = bronze;
   ctx.beginPath();
-  ctx.moveTo(-7.2 * s, -23 * s);
-  ctx.lineTo(7.2 * s, -23 * s);
-  ctx.lineTo(4.6 * s, -12 * s);
-  ctx.lineTo(-4.6 * s, -12 * s);
+  ctx.moveTo(-6.2 * s, -26 * s);
+  ctx.lineTo(6.2 * s, -26 * s);
+  ctx.lineTo(4.2 * s, hip);
+  ctx.lineTo(-4.2 * s, hip);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = cloth;
-  ctx.fillRect(-2.4 * s, -21 * s, 4.8 * s, 7 * s);
+  ctx.fillRect(-2.2 * s, -24 * s, 4.4 * s, 6 * s);
+  ctx.strokeStyle = cloth;
+  ctx.lineWidth = 2.1 * s;
+  ctx.beginPath();
+  ctx.moveTo(face * 4 * s, -24 * s);
+  ctx.lineTo(face * (6 + (pose === "aim" ? 4 : 1)) * s, -16 * s);
+  ctx.stroke();
   ctx.fillStyle = bronzeDeep;
   ctx.beginPath();
-  ctx.arc(-6 * s, -22 * s, 2.6 * s, 0, Math.PI * 2);
-  ctx.arc(6 * s, -22 * s, 2.6 * s, 0, Math.PI * 2);
+  ctx.arc(-6 * s, -25 * s, 2.8 * s, 0, Math.PI * 2);
+  ctx.arc(6 * s, -25 * s, 2.8 * s, 0, Math.PI * 2);
   ctx.fill();
   if (pose !== "fall") {
     const sx = face * 9 * s;
