@@ -31,11 +31,12 @@ import {
   wickOutlook,
   takerFlow,
   estimateLiqCapital,
+  cheaperLiqSide,
   LIQ_BUCKETS,
   bucketDistance,
   bookCreatures,
   unitThresholds,
-} from "./math.js";
+} from "./math.js?v=14";
 import { createFeed, fetchMarketList, fetchSnapshot } from "./binance.js";
 import { fetchVix } from "./vix.js";
 import { mountField } from "./field.js?v=13";
@@ -71,7 +72,6 @@ let lastTradeAt = 0;
 let nextFunding = null;
 let shownStreak = "";
 let heldVix = null;
-let lastEstimate = null;
 let vixGen = 0;
 let vixAbort = null;
 let vixTimer = 0;
@@ -647,6 +647,7 @@ async function pullRest() {
   } catch (error) {
     if (gen !== restGen || error?.name === "AbortError") return;
     rest = "fail";
+    clearEstimates();
   }
   if (gen !== restGen) return;
   paintLink();
@@ -666,14 +667,9 @@ function applyRest(snap) {
   if (snap.ticker) {
     paintTicker(snap.ticker.priceChangePercent, snap.ticker.quoteVolume, snap.ticker.lastPrice);
   }
-  const symbol = currentSymbol();
-  if (!lastEstimate || lastEstimate.symbol !== symbol) lastEstimate = { symbol };
-  if (snap.klines) lastEstimate.klines = snap.klines;
-  if (snap.book && Array.isArray(snap.book.bids) && Array.isArray(snap.book.asks)) lastEstimate.book = snap.book;
-  if (snap.openInterest) lastEstimate.openInterest = snap.openInterest;
-  if (snap.accounts) lastEstimate.accounts = snap.accounts;
-  paintWick(lastEstimate.klines || null);
-  paintLiq(lastEstimate.book || lastEstimate.klines ? lastEstimate : null);
+  // Never present estimates from an earlier refresh as current.
+  paintWick(snap.klines);
+  paintLiq(snap);
   if (snap.openInterest) {
     paintOi(Number(snap.openInterest.openInterest), latestMark);
   }
@@ -712,7 +708,6 @@ function liqNote() {
 }
 
 function clearEstimates() {
-  lastEstimate = null;
   paintWick(null);
   paintLiq(null);
 }
@@ -754,7 +749,8 @@ function paintLiq(snap) {
   const mid = bestBid > 0 && bestAsk > 0 ? (bestBid + bestAsk) / 2 : NaN;
   const flow = takerFlow(snap?.klines, 15);
   const oiQty = Number(snap?.openInterest?.openInterest);
-  const oiUsd = oiQty > 0 && latestMark > 0 ? oiQty * latestMark : NaN;
+  const mark = Number(snap?.premium?.markPrice) || mid;
+  const oiUsd = oiQty > 0 && mark > 0 ? oiQty * mark : NaN;
   const longShare = snap?.accounts?.longAccount ?? snap?.accounts?.longShortRatio;
   const share = snap?.accounts?.longAccount != null ? longShare : ratioToShare(snap?.accounts?.longShortRatio);
   const view = estimateLiqCapital({
@@ -768,12 +764,11 @@ function paintLiq(snap) {
   if (!view.ok) {
     els.liqUp.textContent = "—";
     els.liqDown.textContent = "—";
-    els.liqUpSub.textContent = "深度快照没到。连不上 fapi 时不算这笔钱。";
+    els.liqUpSub.textContent = "本次未取到有效的深度快照，不显示旧估算。";
     els.liqDownSub.textContent = "买盘同样空着。20 档实时盘口太浅，不拿来冒充这笔账。";
     return;
   }
-  const sameKind = view.up.complete === view.down.complete && (view.up.flow == null) === (view.down.flow == null);
-  const cheaper = !sameKind ? null : view.up.capital === view.down.capital ? null : view.up.capital < view.down.capital ? "up" : "down";
+  const cheaper = cheaperLiqSide(view);
   paintLiqSide(els.liqUp, els.liqUpSub, view.up, "up", cheaper === "up", flow);
   paintLiqSide(els.liqDown, els.liqDownSub, view.down, "down", cheaper === "down", flow);
 }
@@ -782,7 +777,7 @@ function paintLiqSide(amountNode, subNode, side, direction, cheap, flow) {
   const headline = side.flow == null ? formatCompactUsd(side.book) : formatCompactUsd(side.capital);
   amountNode.textContent = cheap ? `${headline} · 更省` : headline;
   const flowText = side.flow == null
-    ? "15 分钟主动成交还没到，上面只是可见盘口"
+    ? "本次未取到 15 分钟主动成交，上面只显示可见盘口"
     : `盘口 ${formatCompactUsd(side.book)} + 近 ${flow?.bars || side.flowBars || 15} 分${direction === "up" ? "卖出" : "买入"} ${formatCompactUsd(side.flow)}`;
   const reached = direction === "up" ? side.reached * 100 : -side.reached * 100;
   const names = side.buckets.filter((bucket) => bucket.inside).map((bucket) => `${bucket.leverage}倍`);

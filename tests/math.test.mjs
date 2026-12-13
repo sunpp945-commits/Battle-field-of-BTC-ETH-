@@ -37,6 +37,7 @@ import {
   wickOutlook,
   takerFlow,
   estimateLiqCapital,
+  cheaperLiqSide,
   bucketDistance,
   LIQ_BUCKETS,
 } from "../js/math.js";
@@ -483,6 +484,40 @@ test("liquidation capital only spends visible book plus known flow", () => {
   assert.equal(estimateLiqCapital({ mid: 100, bids: [], asks: [["101", "1"]] }).ok, false);
   const kline = [0, 1, 1, 1, 1, 0, 0, 1000, 0, 0, 400, 0];
   assert.deepEqual(takerFlow([kline, kline], 15), { buy: 800, sell: 1200, bars: 2 });
+});
+
+test("liquidation comparison requires matching full coverage and flow", () => {
+  const input = {
+    mid: 100,
+    asks: [[103.6, 1]],
+    bids: [[96.4, 2]],
+    flow: { buy: 500, sell: 100, bars: 15 },
+  };
+  assert.equal(cheaperLiqSide(estimateLiqCapital(input)), "up");
+  assert.equal(cheaperLiqSide(estimateLiqCapital({ ...input, asks: [[100.2, 1]] })), null);
+  assert.equal(cheaperLiqSide(estimateLiqCapital({ ...input, asks: [[100.2, 1]], bids: [[99.8, 2]] })), null);
+  assert.equal(cheaperLiqSide(estimateLiqCapital({ ...input, flow: { ...input.flow, bars: 14 } })), null);
+  const missingFlow = estimateLiqCapital({ ...input, flow: { buy: null, sell: null, bars: 15 } });
+  assert.equal(missingFlow.up.flow, null);
+  assert.equal(cheaperLiqSide(missingFlow), null);
+});
+
+test("missing account ratios do not allocate open interest", () => {
+  const input = {
+    mid: 100,
+    asks: [[103.6, 1]],
+    bids: [[96.4, 1]],
+    oiUsd: 1_000_000,
+  };
+  for (const longShare of [null, undefined, "", "  "]) {
+    const view = estimateLiqCapital({ ...input, longShare });
+    assert.equal(view.longShare, null);
+    assert.equal(view.up.taggedOi, null);
+    assert.equal(view.down.taggedOi, null);
+  }
+  const zero = estimateLiqCapital({ ...input, longShare: "0" });
+  assert.equal(zero.up.oiSide, 1_000_000);
+  assert.equal(zero.down.oiSide, 0);
 });
 
 test("vix parsers and relay order", async () => {

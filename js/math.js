@@ -987,6 +987,15 @@ export function estimateLiqCapital(input) {
   return { ok: true, target, longShare, up, down };
 }
 
+// Compare only complete estimates to the same target, with full flow windows.
+export function cheaperLiqSide(view) {
+  if (!view?.ok) return null;
+  const { up, down } = view;
+  if (!up.complete || !down.complete || up.flowBars !== 15 || down.flowBars !== 15) return null;
+  if (up.capital === down.capital) return null;
+  return up.capital < down.capital ? "up" : "down";
+}
+
 export function consumeBook(levels, mid, direction, targetDist) {
   const rows = [];
   for (const level of levels || []) {
@@ -1042,11 +1051,13 @@ function liqSide({ book, flow, flowBars, oiSide, target }) {
 }
 
 function finiteOrNull(value) {
+  if (value == null) return null;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 function normalizeShare(value) {
+  if (value == null || (typeof value === "string" && !value.trim())) return null;
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   const share = n > 1 ? n / 100 : n;
